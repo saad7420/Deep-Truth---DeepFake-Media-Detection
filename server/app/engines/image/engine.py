@@ -14,7 +14,7 @@ What runs underneath (deeptruth_pipeline/inferencers/image.py):
   * image_ffpp_facecrop is fed the MTCNN crop; the other seven see the whole
     224x224 image. If no face is found, the crop branch is skipped and the
     face group is down-weighted by ensemble policy rather than dropped.
-  * Scores are softmax probabilities, fused by ensemble.image_ensemble_decide.
+  * XGBoost scores the raw logit margins and face-present flag.
 
 Same contract as the visual engine: `inp.artifact_path` is the original
 uploaded file, and preprocessing happens inside the pipeline (with its own
@@ -66,6 +66,7 @@ class ImageForensicsEngine(Engine):
                 "per_checkpoint":  ir.get("per_model"),
                 "per_model_role":  ir.get("per_model_role"),
                 "policy":          ir.get("policy"),
+                "verdict":         ir.get("verdict"),
                 "generalist_avg":  ir.get("generalist_avg"),
                 "face_avg":        ir.get("face_avg"),
                 "face_detected":   ir.get("face_detected"),
@@ -82,5 +83,5 @@ class ImageForensicsEngine(Engine):
                 # than implying a region that does not exist.
                 "artifact_map":    publish_artifact_map(ir.get("artifact_map")),
             },
-            model_version="vit-b16-lora-ensemble",
+            model_version="vit-b16-xgboost-v1",
         )

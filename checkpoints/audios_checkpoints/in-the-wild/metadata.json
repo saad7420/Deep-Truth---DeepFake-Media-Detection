@@ -1,0 +1,9 @@
+{
+  "dataset": "in-the-wild",
+  "epoch": 6,
+  "val_eer": 0.010700387089970398,
+  "recommended_threshold": 0.0006986756925471127,
+  "architecture": "WavLMClassifier(top-6 layers unfrozen, 1024-256-64-2 head)",
+  "warm_started_from": "/kaggle/working/audio_ckpt/warm_start/model.pt",
+  "pushed_at": "2026-11-22 22:39:09"
+}

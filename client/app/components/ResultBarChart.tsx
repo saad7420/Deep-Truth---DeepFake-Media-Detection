@@ -123,7 +123,10 @@ export function ResultBarChart({
      percentage in that case would be inventing a reading the pipeline never
      took, so the headline says so outright. */
   const neutral = summary?.isNeutral ?? false;
-  const status = neutral ? "inconclusive" : verdictFromRisk(clamped);
+  const decision = summary?.evidence.verdict;
+  const status = neutral ? "inconclusive"
+    : decision === "FAKE" ? "manipulated"
+    : decision === "REAL" ? "authentic" : verdictFromRisk(clamped);
   const meta = VERDICT[status];
   const explanation = explainEvidence(summary);
 
@@ -218,12 +221,14 @@ export function ResultBarChart({
             barClass={mainBarClass}
             delay={0}
           />
-          <ConfidenceBar
-            label="Synthetic likelihood"
-            value={syntheticLikelihood}
-            barClass="bg-gradient-to-r from-indigo-600 to-indigo-400"
-            delay={120}
-          />
+          {typeof summary?.evidence.audio_score === "number" && typeof summary.evidence.video_score === "number" ? (
+            <>
+              <ConfidenceBar label="Audio risk index" value={100 * summary.evidence.audio_score} delay={120} />
+              <ConfidenceBar label="Visual risk index" value={100 * summary.evidence.video_score} delay={180} />
+            </>
+          ) : !decision && (
+            <ConfidenceBar label="Synthetic likelihood" value={syntheticLikelihood} delay={120} />
+          )}
         </div>
       )}
 

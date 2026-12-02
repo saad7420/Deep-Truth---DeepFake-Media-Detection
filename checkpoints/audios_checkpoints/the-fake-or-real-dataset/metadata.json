@@ -1,0 +1,9 @@
+{
+  "dataset": "the-fake-or-real-dataset",
+  "epoch": 4,
+  "val_eer": 0.0009035641014036252,
+  "recommended_threshold": 0.00458276504650712,
+  "architecture": "WavLMClassifier(top-6 layers unfrozen, 1024-256-64-2 head)",
+  "warm_started_from": "/kaggle/working/audio_ckpt/warm_start/model.pt",
+  "pushed_at": "2026-11-24 04:02:43"
+}

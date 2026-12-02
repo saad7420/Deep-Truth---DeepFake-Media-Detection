@@ -35,7 +35,7 @@ import {
 import { useCases, useHealth, useStats } from "@/app/hooks/use-cases";
 import { API_BASE, API_ORIGIN, MAX_FILE_MB, ACCEPTED_MIME } from "@/app/lib/api-client";
 import { cn } from "@/app/lib/utils";
-import { RISK_BANDS } from "@/app/shared/schema";
+
 import { readAnalysis } from "@/app/lib/analysis";
 
 /* What app/registry.py actually registers. Each case is routed to exactly one
@@ -70,7 +70,7 @@ const ENGINES: EngineRow[] = [
     key: "audio" as const,
     module: "M6",
     label: "Audio forensics",
-    detail: "WavLM-Large + 3-layer head (ASVspoof 2019 LA)",
+    detail: "4 WavLM-Large checkpoints",
     // Audio is the one engine whose live/stub state is decided at runtime by
     // DEEPTRUTH_AUDIO_CHECKPOINT rather than fixed at build time, so it is
     // resolved from the case data below instead of hard-coded here.
@@ -198,7 +198,7 @@ export default function AdminPage() {
                           : "border-amber-500/25 bg-amber-500/10 text-amber-400",
                       )}
                     >
-                      {isReal ? "Live" : "Stub"}
+                      {isReal ? "Live" : "No reading"}
                     </span>
                   </div>
 
@@ -219,22 +219,18 @@ export default function AdminPage() {
                   <p className="text-[11px] text-slate-600">
                     {activity == null
                       ? e.real === null
-                        ? "No settled audio cases yet — set DEEPTRUTH_AUDIO_CHECKPOINT to enable this channel."
+                        ? "No completed audio readings yet."
                         : "No settled cases for this modality yet."
                       : isReal
                         ? `Returned a usable reading on ${activity.contributing} of the last ${activity.runs} ${e.key} case${activity.runs === 1 ? "" : "s"}.`
-                        : `Handed ${activity.runs} case${activity.runs === 1 ? "" : "s"}, all reported inconclusive — the stub contributes no signal by design.`}
+                        : `Handed ${activity.runs} case${activity.runs === 1 ? "" : "s"}, all without a usable reading.`}
                   </p>
                 </div>
               );
             })}
 
             <p className="rounded-lg border border-slate-800 bg-slate-950 p-3 text-[11px] leading-relaxed text-slate-500">
-              An engine reporting zero confidence never produces an authentic or manipulated
-              verdict — the case is marked inconclusive instead. Swap the audio stub for the real
-              WavLM model in{" "}
-              <code className="font-mono text-slate-400">app/registry.py</code>; nothing else
-              needs to change.
+              Audio uses four WavLM checkpoints. Videos with a sound track use both the audio and visual checkpoints.
             </p>
           </div>
         </Panel>
@@ -247,55 +243,10 @@ export default function AdminPage() {
             hint="Where a fused score becomes a verdict"
           />
           <div className="p-5">
-            <div className="relative h-12 overflow-hidden rounded-lg border border-slate-800">
-              <div className="flex h-full">
-                <div
-                  className="flex items-center justify-center bg-emerald-500/20"
-                  style={{ width: `${RISK_BANDS.authentic}%` }}
-                >
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-300">
-                    Authentic
-                  </span>
-                </div>
-                <div
-                  className="flex items-center justify-center bg-amber-500/20"
-                  style={{ width: `${RISK_BANDS.manipulated - RISK_BANDS.authentic}%` }}
-                >
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-amber-300">
-                    Inconclusive
-                  </span>
-                </div>
-                <div
-                  className="flex items-center justify-center bg-red-500/20"
-                  style={{ width: `${100 - RISK_BANDS.manipulated}%` }}
-                >
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-red-300">
-                    Manipulated
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-2 flex justify-between font-mono text-[10px] text-slate-600">
-              <span>0</span>
-              <span>{RISK_BANDS.authentic}</span>
-              <span>{RISK_BANDS.manipulated}</span>
-              <span>100</span>
-            </div>
-
-            <div className="mt-5 divide-y divide-slate-800/70">
-              <MetaRow label="Authentic at or below" value={`${RISK_BANDS.authentic}%`} />
-              <MetaRow label="Manipulated at or above" value={`${RISK_BANDS.manipulated}%`} />
-              <MetaRow label="Cross-modal disagreement" value="Escalates to manipulated" />
-              <MetaRow label="Retry attempts on failure" value="1" />
-            </div>
-
-            <p className="mt-4 rounded-lg border border-slate-800 bg-slate-950 p-3 text-[11px] leading-relaxed text-slate-500">
-              A strongly-fake reading from one modality against a strongly-real reading from another
-              is reported as manipulated rather than averaged into an inconclusive middle — that
-              disagreement is the finding. Set in{" "}
-              <code className="font-mono text-slate-400">app/services/analyser.py::_status</code>.
-            </p>
+            <MetaRow label="Decision boundary on the displayed risk index" value="50%" />
+            <MetaRow label="Video with sound" value="Fitted Gaussian ensemble" />
+            <MetaRow label="Silent video or standalone audio" value="Modality-specific linear head" />
+            <MetaRow label="Image" value="XGBoost" />
           </div>
         </Panel>
       </div>
@@ -355,7 +306,7 @@ export default function AdminPage() {
             { id: "M6", name: "AudioFakeNet", detail: "Spectral and prosody analysis for synthesised speech" },
             { id: "M7", name: "Visual forensics", detail: "Transformer ensemble over sampled frames" },
             { id: "M8", name: "SRM noise analysis", detail: "Sensor noise residuals and splice detection" },
-            { id: "M9", name: "Fusion layer", detail: "Confidence-weighted combination into one trust score" },
+            { id: "M9", name: "Fusion layer", detail: "Fitted multimodal ensemble" },
           ].map((m) => (
             <div key={m.id} className="rounded-lg border border-slate-800 bg-slate-950 p-4">
               <div className="mb-2 flex items-center gap-2">

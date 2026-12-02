@@ -78,9 +78,15 @@ class SRMPreprocessor(Preprocessor):
                       record: CacheRecord, force: bool) -> np.ndarray:
         # Delegates to VideoPreprocessor's own cache: if M7 already ran for
         # this media_key, this is a stats.json read, not a re-decode.
-        inner = VideoPreprocessor(store=self.store)
-        pre = inner.run(source_path, media_key, record, force=force)
-        full = np.load(pre["full_frames_path"])  # (16, 224, 224, 3) uint8
+        folder = self.store.dir_for(media_key) / "windows_v1"
+        cached = next((p for p in (folder/"audio_video.npz", folder/"video.npz") if p.is_file()), None)
+        if cached is not None and not force:
+            with np.load(cached, allow_pickle=False) as windows:
+                full = windows["full"][0]
+        else:
+            inner = VideoPreprocessor(store=self.store)
+            pre = inner.run(source_path, media_key, record, force=force)
+            full = np.load(pre["full_frames_path"])  # (16, 224, 224, 3) uint8
 
         n = min(MAX_VIDEO_FRAMES, full.shape[0])
         idx = np.linspace(0, full.shape[0] - 1, n).round().astype(int)

@@ -43,7 +43,7 @@ log = logging.getLogger(__name__)
 
 # Bump this whenever a checkpoint, ensemble policy, or threshold changes.
 # Every previously cached verdict becomes unreachable in one step.
-CACHE_VERSION = os.getenv("DEEPTRUTH_CACHE_VERSION", "v1")
+CACHE_VERSION = os.getenv("DEEPTRUTH_CACHE_VERSION", "multimodal-ensembles-v1")
 
 # 0 (the default) means entries never expire. See the module docstring: the
 # version prefix is the invalidation mechanism, not time.

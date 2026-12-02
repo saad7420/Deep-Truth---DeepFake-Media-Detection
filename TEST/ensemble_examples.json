@@ -1,0 +1,58 @@
+{
+  "images": [
+    {
+      "face": false,
+      "margins": {
+        "genimage": -2.171875,
+        "mscocoai": 2.255859375,
+        "wildrf": -3.150390625,
+        "commforensics": 1.21923828125,
+        "ntire": 4.333984375,
+        "dff": -0.220794677734375,
+        "ffpp": 1.42236328125
+      },
+      "expected": 0.904564380645752
+    },
+    {
+      "face": true,
+      "margins": {
+        "genimage": -4.30859375,
+        "mscocoai": -6.134765625,
+        "wildrf": -3.3671875,
+        "commforensics": -2.10986328125,
+        "ntire": -6.328125,
+        "dff": -1.7275390625,
+        "ffpp": 0.722412109375,
+        "ffpp_facecrop": 0.36505126953125
+      },
+      "expected": 0.1947747319936752
+    }
+  ],
+  "av": {
+    "features": {
+      "celebdf_v2_mean": 0.218719482421875,
+      "celebdf_v2_peak": 0.353271484375,
+      "ffpp_mean": 3.04345703125,
+      "ffpp_peak": 3.494140625,
+      "dfdc_mean": 0.5199356079101562,
+      "dfdc_peak": 0.5435333251953125,
+      "wilddeepfake_mean": -4.6181640625,
+      "wilddeepfake_peak": -4.3828125,
+      "deeperforensics_mean": -3.65087890625,
+      "deeperforensics_peak": -3.5751953125,
+      "genvideo_mean": 1.22308349609375,
+      "genvideo_peak": 1.82421875,
+      "asvspoof2021df_mean": -11.533203125,
+      "asvspoof2021df_peak": -10.46484375,
+      "wavefake_mean": -20.0390625,
+      "wavefake_peak": -19.0390625,
+      "in-the-wild_mean": -13.20703125,
+      "in-the-wild_peak": -13.07421875,
+      "the-fake-or-real-dataset_mean": -26.96484375,
+      "the-fake-or-real-dataset_peak": -26.0390625
+    },
+    "gaussian": -1.6052662406526643,
+    "audio": 0.16752138143633102,
+    "video": 0.38257114984702323
+  }
+}

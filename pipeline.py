@@ -16,6 +16,8 @@ from pathlib import Path
 
 from .demux import probe, MediaInfo
 from .registry import Registry
+from .preprocessors.windows import WindowPreprocessor
+from .fitted_heads import av_score
 from .storage import CacheStore, CacheRecord, media_key_from_file
 from .task_queue import InMemoryQueue, Task
 from .inferencers.base import InferenceResult
@@ -65,6 +67,7 @@ class Pipeline:
         result = AnalyzeResult(media_key=media_key,
                                media_info=_info_to_dict(info))
 
+        windows = None
         for modality in wanted:
             pre = self.registry.preprocessor_for(modality)
             inf = self.registry.inferencer_for(modality)
@@ -73,7 +76,13 @@ class Pipeline:
                 continue
 
             try:
-                preprocessed = pre.run(path, media_key, rec, force=force)
+                if isinstance(pre, WindowPreprocessor):
+                    if windows is None:
+                        shared = [m for m in wanted if self.registry.preprocessor_for(m) is pre]
+                        windows = pre.run(path, media_key, rec, force=force, modalities=shared)
+                    preprocessed = windows
+                else:
+                    preprocessed = pre.run(path, media_key, rec, force=force)
             except NotImplementedError as e:
                 result.warnings.append(f"{modality} preprocessor not ready: {e}")
                 continue
@@ -92,6 +101,19 @@ class Pipeline:
                 result.warnings.append(f"{modality} inference failed: {e}")
                 log.exception(f"{modality} inference failed")
 
+        if {"audio", "video"}.issubset(result.inferences):
+            audio, video = (result.inferences[k] for k in ("audio", "video"))
+            if "features" in audio and "features" in video:
+                if audio["window_starts"] != video["window_starts"]:
+                    raise ValueError("Audio and video timelines differ")
+                score, evidence = av_score({**audio["features"], **video["features"]})
+                result.inferences["av"] = _ir_to_dict(InferenceResult(
+                    media_key, "av", score, "FAKE" if score >= threshold else "REAL", 1.0,
+                    {**video["per_model"], **audio["per_model"]},
+                    "The Gaussian ensemble compared the audio and visual checkpoint scores with originals and three types of edits.",
+                    {**evidence, "threshold": threshold, "window_starts": audio["window_starts"],
+                     "audio_score": audio["trust_score"], "video_score": video["trust_score"],
+                     "artifact_map": video.get("artifact_map")}))
         return result
 
     def _default_modalities(self, info: MediaInfo) -> list[str]:

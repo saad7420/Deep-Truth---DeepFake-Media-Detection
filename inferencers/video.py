@@ -2,7 +2,7 @@
 
 Discovers all *_lora_best checkpoints under CHECKPOINT_DIR, routes each one
 to its required preprocessing branch (face vs full-frame), runs inference,
-and combines per-checkpoint scores via ensemble_decide().
+and evaluates the fitted clip-level video head.
 
 Loaded models are cached on the instance so subsequent predict() calls
 across multiple videos don't pay reload cost. Call .unload() to free GPU
@@ -10,7 +10,7 @@ memory when done.
 """
 from __future__ import annotations
 import logging
-import time
+import os
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +23,8 @@ from ..config import (
     USE_FP16, DEFAULT_THRESHOLD,
     ARTIFACT_MAPS_ENABLED, ARTIFACT_MAP_MIN_SCORE,
 )
-from ..ensemble import ensemble_decide
+from ..fitted_heads import VIDEO, clip_features, modality_score
+from scipy.special import expit
 from .. import train_bridge
 
 log = logging.getLogger(__name__)
@@ -65,7 +66,7 @@ class VideoInferencer(Inferencer):
     def __init__(self, checkpoint_dir: Path | None = None,
                  device: str | None = None,
                  threshold: float = DEFAULT_THRESHOLD,
-                 keep_models_loaded: bool = True):
+                 keep_models_loaded: bool = False):
         self.checkpoint_dir = Path(checkpoint_dir) if checkpoint_dir else CHECKPOINT_DIR
         self._explicit_device = device
         self.threshold = threshold
@@ -92,7 +93,9 @@ class VideoInferencer(Inferencer):
         else:
             self._device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-        self._processor = VivitImageProcessor.from_pretrained(pipeline.MODEL_ID)
+        self._backbone = os.environ.get("DEEPTRUTH_VIDEO_BACKBONE", pipeline.MODEL_ID)
+        self._revision = "8a7171a57f79b9aaa58bc8d977c002a0ea0f0d42" if self._backbone == pipeline.MODEL_ID else None
+        self._processor = VivitImageProcessor.from_pretrained(self._backbone, revision=self._revision)
         self._checkpoints = _discover_checkpoints(self.checkpoint_dir)
         if not self._checkpoints:
             raise RuntimeError(f"no checkpoints found in {self.checkpoint_dir}")
@@ -105,8 +108,13 @@ class VideoInferencer(Inferencer):
         name = ckpt["name"]
         if name in self._loaded_models:
             return self._loaded_models[name]
-        model = pipeline._build_model("lora")
-        model = pipeline._load_checkpoint(model, ckpt["path"], "lora")
+        from transformers import VivitForVideoClassification
+        from peft import PeftModel
+        base = VivitForVideoClassification.from_pretrained(
+            self._backbone, revision=self._revision, num_labels=2,
+            ignore_mismatched_sizes=True, attn_implementation="sdpa")
+        pipeline._resize_temporal_pos_embed(base, 16)
+        model = PeftModel.from_pretrained(base, ckpt["path"]).merge_and_unload()
         model.eval().to(self._device)
         if self.keep_loaded:
             self._loaded_models[name] = model
@@ -130,93 +138,57 @@ class VideoInferencer(Inferencer):
                 **opts) -> InferenceResult:
         self._setup()
 
-        face_path = preprocessed.get("face_frames_path")
-        full_path = preprocessed.get("full_frames_path")
-        n_face = int(preprocessed.get("n_face_detected") or 0)
-
-        face_frames = np.load(face_path) if face_path else None
-        full_frames = np.load(full_path) if full_path else None
-        if face_frames is None and full_frames is None:
-            raise RuntimeError("no frames available for video inference")
-
-        pipeline = train_bridge.load()
-        per_ckpt: dict[str, float] = {}
-
-        want_maps = bool(opts.get("artifact_maps", ARTIFACT_MAPS_ENABLED))
-        # Keyed by branch, because a face-branch cube is in face-crop
-        # coordinates and a full-frame cube is not. Fusing across branches
-        # would misplace the evidence, so each branch is rendered over the
-        # frames it actually saw and they are kept apart.
-        cubes: dict[str, dict[str, np.ndarray]] = {"face": {}, "full": {}}
-
-        for ckpt in self._checkpoints:
-            frames = face_frames if ckpt["preprocess"] == "face" else full_frames
-            if frames is None:
-                log.warning(f"  skip {ckpt['name']}: no {ckpt['preprocess']} frames")
-                continue
-            t0 = time.time()
-            try:
-                model = self._get_model(ckpt, pipeline)
-                p_fake = self._predict_one(model, frames)
-                per_ckpt[ckpt["name"]] = p_fake
-                log.info(f"  {ckpt['name']:<22s} P(fake)={p_fake:.4f}  "
-                         f"({time.time() - t0:.1f}s)")
-
-                # ── Artifact map (M7 FE-3) ───────────────────────────────
-                # A backward pass through ViViT costs about as much as the
-                # forward one, so this is gated on the checkpoint actually
-                # claiming something. It can never affect `p_fake`: the score
-                # is already recorded above, and every failure here is caught.
-                if want_maps and p_fake >= ARTIFACT_MAP_MIN_SCORE:
-                    tm = time.time()
-                    cube = artifact_map.compute_video_cam(
-                        model, self._to_pixel_values(frames))
-                    if cube is not None and cube.max() > 0:
-                        branch = "face" if ckpt["preprocess"] == "face" else "full"
-                        cubes[branch][ckpt["name"]] = cube
-                        log.info(f"    map {ckpt['name']:<18s} "
-                                 f"{cube.shape[0]} segments ({time.time() - tm:.1f}s)")
-
-            except Exception as e:
-                log.warning(f"  {ckpt['name']} failed: {e}")
-                if not self.keep_loaded:
-                    self._release_model(ckpt["name"])
-            finally:
-                if not self.keep_loaded:
-                    self._release_model(ckpt["name"])
-
-        decision = ensemble_decide(per_ckpt, n_face)
-        threshold = float(opts.get("threshold", self.threshold))
-        ens = decision["ensemble"]
-        if ens != ens:
-            verdict = "UNKNOWN"
+        import torch
+        if "full" in preprocessed:
+            full, face = preprocessed["full"], preprocessed["face"]
+            starts = preprocessed["starts"]
         else:
-            verdict = "FAKE" if ens >= threshold else "REAL"
+            # Direct callers using a single cached 16-frame sample.
+            full = np.load(preprocessed["full_frames_path"])[None]
+            path = preprocessed.get("face_frames_path")
+            face = np.load(path)[None] if path else full
+            starts = [0.]
+        frames = {"full": full, "face": face}
+        tensors = {k: self._to_pixel_values(v) for k,v in frames.items()}
+        margins, per_model = {}, {}
+        cubes = {"full": {}, "face": {}}
+        checks = {c["name"]: c for c in self._checkpoints}
+        for name in VIDEO:
+            branch = "full" if name == "genvideo" else "face"
+            model = self._get_model(checks[name], train_bridge.load())
+            batch = tensors[branch]
+            with torch.inference_mode(), torch.autocast(self._device.type, enabled=self._device.type=="cuda", dtype=torch.float16):
+                logits = torch.cat([model(pixel_values=x, interpolate_pos_encoding=True).logits.float()
+                                    for x in batch.split(2)])
+                margins[name] = (logits[:,1]-logits[:,0]).cpu().numpy()
+            per_model[name] = float(expit(max(margins[name])))
+            # Preserve the existing localisation overlay on a common sampled window.
+            if opts.get("artifact_maps", ARTIFACT_MAPS_ENABLED) and per_model[name]>=ARTIFACT_MAP_MIN_SCORE:
+                try:
+                    cube = artifact_map.compute_video_cam(model, batch[:1])
+                    if cube is not None and cube.max()>0: cubes[branch][name] = cube
+                except Exception as exc:
+                    log.warning("Video evidence map failed: %s", exc)
+            del model
+        features = clip_features(margins, VIDEO, len(starts))
+        score, evidence = modality_score("video", features)
+        threshold = float(opts.get("threshold", self.threshold))
+        anchor = preprocessed.get("full_frames_path")
+        overlay = self._write_artifact_map(preprocessed, cubes, per_model,
+                    {b:v[0] for b,v in frames.items()}) if anchor else None
+        return InferenceResult(media_key, "video", score, "FAKE" if score>=threshold else "REAL",
+            1.0, per_model, "Six ViViT checkpoints scored the sampled video windows.",
+            {**evidence, "features": features, "window_starts": starts,
+             "artifact_map": overlay, "threshold": threshold})
 
-        return InferenceResult(
-            media_key=media_key,
-            modality="video",
-            trust_score=float(ens) if ens == ens else float("nan"),
-            verdict=verdict,
-            confidence=float(decision["confidence"]),
-            per_model=per_ckpt,
-            rationale=decision["rationale"],
-            extra={
-                "face_avg":         decision["face_avg"],
-                "genvideo_score":   decision["genvideo_score"],
-                "face_trusted":     decision["face_trusted"],
-                "n_face_detected":  n_face,
-                "threshold":        threshold,
-                "artifact_map":     self._write_artifact_map(
-                    preprocessed, cubes, per_ckpt,
-                    {"face": face_frames, "full": full_frames}),
-            },
-        )
-
-    def _to_pixel_values(self, frames: np.ndarray):
-        """Frames -> the tensor the model takes. Mirrors _predict_one."""
-        inputs = self._processor(list(frames), return_tensors="pt")
-        return inputs["pixel_values"].to(self._device)
+    def _to_pixel_values(self, frames):
+        import torch
+        batch = torch.as_tensor(frames, device=self._device)
+        if batch.ndim == 4: batch = batch.unsqueeze(0)
+        batch = batch.permute(0,1,4,2,3).float()
+        mean = batch.new_tensor(self._processor.image_mean)[None,None,:,None,None] * 255
+        std = batch.new_tensor(self._processor.image_std)[None,None,:,None,None] * 255
+        return (batch-mean)/std
 
     def _write_artifact_map(self, preprocessed: dict[str, Any],
                             cubes: dict[str, dict[str, np.ndarray]],
@@ -280,8 +252,7 @@ class VideoInferencer(Inferencer):
 
     def _predict_one(self, model, frames: np.ndarray) -> float:
         import torch
-        inputs = self._processor(list(frames), return_tensors="pt")
-        pixel_values = inputs["pixel_values"].to(self._device)
+        pixel_values = self._to_pixel_values(frames)
 
         # PEFT's TaskType.FEATURE_EXTRACTION has no vision-specific wrapper
         # class (unlike TaskType.SEQ_CLS, CAUSAL_LM, etc.), so get_peft_model()

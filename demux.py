@@ -64,7 +64,7 @@ def probe(path: Path) -> MediaInfo:
         raise ValueError(f"ffprobe failed and extension is unknown: {path}")
 
     streams = data.get("streams", [])
-    has_video = any(s.get("codec_type") == "video" for s in streams)
+    has_video = any(s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic") for s in streams)
     has_audio = any(s.get("codec_type") == "audio" for s in streams)
     fmt = data.get("format", {})
     duration = float(fmt.get("duration", 0)) or None

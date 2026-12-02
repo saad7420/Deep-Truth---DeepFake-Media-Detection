@@ -33,12 +33,12 @@ deeptruth_pipeline/            the Python package AND the project root
 
 | Media | Engine | Models | State |
 |-------|--------|--------|-------|
-| Video | `VisualForensicsEngine` | 6 ViViT + LoRA checkpoints, `max(face_avg, genvideo)` with a face-frame trust gate | real |
-| Image | `ImageForensicsEngine` | 8 ViT-B/16 + LoRA checkpoints, 5 generalist + 3 face, MTCNN crop branch | real |
-| Audio | `AudioFakeNetStub` | — | stub, returns confidence 0.0 |
+| Video with sound | Fitted Gaussian AV ensemble | 6 ViViT and 4 WavLM-Large checkpoints | real |
+| Silent video | Visual ensemble | 6 ViViT checkpoints | real |
+| Image | XGBoost image ensemble | 8 ViT adapters with face-aware inputs | real |
+| Audio | WavLM ensemble | 4 full checkpoints and a fitted audio head | real |
 
-Image support is the new half of this merge: before it, every image case came
-back "inconclusive — not yet implemented".
+Install the verified audio bank with `python scripts/fetch_audio.py`. See [audio and AV setup](AUDIO-SETUP.md) for storage, preprocessing and the CPU/GPU paths.
 
 ## Asynchronous task orchestration
 
@@ -386,7 +386,7 @@ Environment knobs, all optional:
 | `CONCURRENCY` | 2 | Parallel slots per worker (`run_worker.sh`) |
 | `ANALYSIS_MAX_ATTEMPTS` | 3 | Total attempts before a job is failed |
 | `ANALYSIS_RETRY_BASE_DELAY` | 10 | Seconds; backoff base |
-| `DEEPTRUTH_CACHE_VERSION` | `v1` | Bump to retire every cached verdict |
+| `DEEPTRUTH_CACHE_VERSION` | `multimodal-ensembles-v1` | Bump to retire every cached verdict |
 | `DEEPTRUTH_CACHE_TTL` | 0 | Seconds; 0 means entries never expire |
 | `RATE_LIMIT_ENABLED` | 1 | Set to 0 only for local load testing |
 | `UPLOAD_RATE_LIMIT` | `10/60` | `<count>/<seconds>`; same form for the others |
@@ -431,10 +431,7 @@ is a `setdefault`, so anything exported in the environment or set in
 `DEEPTRUTH_IMAGE_CHECKPOINTS` elsewhere when the weights live on a mounted
 volume.
 
-Both engines share one `Pipeline` instance, so each checkpoint is loaded into
-memory once and both reuse the preprocessing cache under `DEEPTRUTH_CACHE`
-(`server/_dtp_cache` by default; keyed by a sha256 of the file, so
-re-analysing the same upload skips straight to inference).
+The engines share the preprocessing cache under `DEEPTRUTH_CACHE`. Model execution uses CUDA when available and otherwise runs on CPU.
 
 ## Notes for whoever picks this up next
 
@@ -449,6 +446,4 @@ re-analysing the same upload skips straight to inference).
 - **`confidence == 0.0` means "ignore me"** across every engine. The analyser
   never lets a zero-confidence result produce an authentic/manipulated verdict
   — it reports `inconclusive`.
-- **Audio is wired but not switched on.** `inferencers/audio.py` has a real
-  WavLM-Large implementation; `server/app/engines/audio/stub.py` documents the
-  three-line swap once a checkpoint is available.
+- **Audio weights** are installed from the trained Hugging Face bucket. See [audio setup](AUDIO-SETUP.md).
