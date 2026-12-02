@@ -98,6 +98,8 @@ export interface ScanRecord {
   riskScore?: number;
   /** One-line reason, lifted from the engine's `rationale` when present. */
   explanation?: string;
+  verdictLabel?: string;
+  sampledPlayback?: boolean;
   /** Set when the scan never reached the server at all. */
   error?: string;
   /** True when the engine that produced this verdict is not yet validated. */
@@ -129,6 +131,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
 /* ── Runtime messages ────────────────────────────────────────────────────── */
 
 export interface StartAnalysisPayload {
+  /** A user-selected excerpt of a streamed video, encoded for Chrome messaging. */
+  playbackSample?: { base64: string; mime: string };
   mediaUrl: string;
   pageUrl: string;
   mediaType: MediaType;

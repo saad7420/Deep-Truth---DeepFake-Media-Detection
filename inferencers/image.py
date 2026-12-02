@@ -46,10 +46,10 @@ from . import artifact_map
 from .base import Inferencer, InferenceResult
 from ..config import (
     IMAGE_CHECKPOINT_DIR, IMAGE_CHECKPOINT_INFO, IMAGE_BACKBONE_ID,
-    IMAGE_INPUT_SIZE, IMAGE_FACE_MARGIN, USE_FP16, DEFAULT_THRESHOLD,
+    IMAGE_INPUT_SIZE, IMAGE_FACE_MARGIN, USE_FP16,
     ARTIFACT_MAPS_ENABLED, ARTIFACT_MAP_MIN_SCORE,
 )
-from ..fitted_heads import image_score
+from ..fitted_heads import image_score, image_verdict
 from scipy.special import expit
 
 log = logging.getLogger(__name__)
@@ -262,7 +262,7 @@ class ImageInferencer(Inferencer):
                  checkpoint_dir: Path | None = None,
                  backbone_id: str | None = None,
                  device: str | None = None,
-                 threshold: float = DEFAULT_THRESHOLD,
+                 threshold: float | None = None,
                  keep_models_loaded: bool = False):
         self.checkpoint_dir = (Path(checkpoint_dir) if checkpoint_dir
                                else IMAGE_CHECKPOINT_DIR)
@@ -484,8 +484,8 @@ class ImageInferencer(Inferencer):
                     self._release_model(slug)
 
         ens = image_score(margins, face_detected)
-        threshold = float(opts.get("threshold", self.threshold))
-        verdict = "FAKE" if ens >= threshold else "REAL"
+        threshold = opts.get("threshold", self.threshold)
+        verdict, verdict_label = image_verdict(ens, threshold)
 
         artifact = self._write_artifact_map(whole_path, whole_arr,
                                             frame_maps, per_ckpt)
@@ -503,7 +503,8 @@ class ImageInferencer(Inferencer):
                 "face_detected": face_detected,
                 "per_model_role":  per_ckpt_role,
                 "skipped":         skipped,
-                "threshold":       threshold,
+                "threshold":       0.60 if threshold is None else threshold,
+                "verdict_label":   verdict_label,
                 "artifact_map":    artifact,
             },
         )

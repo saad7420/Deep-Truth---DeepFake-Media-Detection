@@ -126,7 +126,8 @@ export function ResultBarChart({
   const decision = summary?.evidence.verdict;
   const status = neutral ? "inconclusive"
     : decision === "FAKE" ? "manipulated"
-    : decision === "REAL" ? "authentic" : verdictFromRisk(clamped);
+    : decision === "REAL" ? "authentic"
+    : decision === "UNKNOWN" ? "inconclusive" : verdictFromRisk(clamped);
   const meta = VERDICT[status];
   const explanation = explainEvidence(summary);
 
@@ -151,7 +152,7 @@ export function ResultBarChart({
               Verdict
             </p>
             <p className={cn("font-display text-xl font-black tracking-tight", meta.text)}>
-              {meta.label}
+              {summary?.evidence.verdict_label ?? meta.label}
             </p>
           </div>
           <div className="text-right">
@@ -159,7 +160,7 @@ export function ResultBarChart({
               {neutral ? "No reading" : "Risk score"}
             </p>
             <p className={cn("font-mono text-3xl font-black tabular-nums", meta.text)}>
-              {neutral ? "—" : <>{clamped.toFixed(0)}<span className="text-lg">%</span></>}
+              {neutral ? "—" : <>{summary?.evidence.verdict_label ? clamped : clamped.toFixed(0)}<span className="text-lg">%</span></>}
             </p>
           </div>
         </div>

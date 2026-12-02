@@ -192,15 +192,19 @@ def _verdict_block(case: dict, summary: dict | None, st: dict, width: float) -> 
     if summary:
         conf = summary.get("confidence")
 
+    evidence = summary or {}
+    inferred = {"REAL": "authentic", "FAKE": "manipulated", "UNKNOWN": "inconclusive"}
+    band = evidence.get("verdict_label") if inferred.get(evidence.get("verdict")) == status else None
+    score_text = f"{risk:.2f}" if band else f"{risk:.1f}"
     left = [
-        Paragraph(f'<font color="{colour.hexval()}"><b>{status.upper()}</b></font>',
+        Paragraph(f'<font color="{colour.hexval()}"><b>{_esc(band or status.upper())}</b></font>',
                   ParagraphStyle("v", parent=st["title"], fontSize=20, leading=23)),
         Spacer(1, 2),
-        Paragraph(VERDICT_MEANING.get(status, ""), st["small"]),
+        Paragraph("Image ensemble score band" if band else VERDICT_MEANING.get(status, ""), st["small"]),
     ]
     right = [
         Paragraph("SYNTHETIC LIKELIHOOD", st["small"]),
-        Paragraph(f"<b>{risk:.1f}%</b>",
+        Paragraph(f"<b>{score_text}%</b>",
                   ParagraphStyle("r", parent=st["title"], fontSize=20, leading=23)),
         Paragraph(
             "Engine confidence "

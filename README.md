@@ -38,6 +38,12 @@ deeptruth_pipeline/            the Python package AND the project root
 | Image | XGBoost image ensemble | 8 ViT adapters with face-aware inputs | real |
 | Audio | WavLM ensemble | 4 full checkpoints and a fitted audio head | real |
 
+Image verdicts use the reported ensemble score. Below 50% reads **Likely authentic**.
+From 50% to below 60% reads **Weak evidence of manipulation** and the case is
+inconclusive. From 60% to below 75% reads **Likely manipulated**, and 75% or
+higher reads **Highly likely manipulated**. The percentages are model scores.
+These operating bands were chosen for reporting.
+
 Install the verified audio bank with `python scripts/fetch_audio.py`. See [audio and AV setup](AUDIO-SETUP.md) for storage, preprocessing and the CPU/GPU paths.
 
 ## Asynchronous task orchestration

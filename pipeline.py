@@ -42,7 +42,7 @@ class Pipeline:
     def analyze(self, path: str | Path, *,
                 media_kind_hint: str | None = None,
                 modalities: list[str] | None = None,
-                threshold: float = 0.5,
+                threshold: float | None = None,
                 force: bool = False) -> AnalyzeResult:
         path = Path(path).resolve()
         if not path.exists():
@@ -92,8 +92,8 @@ class Pipeline:
                 continue
 
             try:
-                ir: InferenceResult = inf.predict(media_key, preprocessed,
-                                                  threshold=threshold)
+                options = {} if threshold is None else {"threshold": threshold}
+                ir: InferenceResult = inf.predict(media_key, preprocessed, **options)
                 result.inferences[modality] = _ir_to_dict(ir)
             except NotImplementedError as e:
                 result.warnings.append(f"{modality} inferencer not ready: {e}")
@@ -106,12 +106,13 @@ class Pipeline:
             if "features" in audio and "features" in video:
                 if audio["window_starts"] != video["window_starts"]:
                     raise ValueError("Audio and video timelines differ")
+                av_threshold = 0.5 if threshold is None else threshold
                 score, evidence = av_score({**audio["features"], **video["features"]})
                 result.inferences["av"] = _ir_to_dict(InferenceResult(
-                    media_key, "av", score, "FAKE" if score >= threshold else "REAL", 1.0,
+                    media_key, "av", score, "FAKE" if score >= av_threshold else "REAL", 1.0,
                     {**video["per_model"], **audio["per_model"]},
                     "The Gaussian ensemble compared the audio and visual checkpoint scores with originals and three types of edits.",
-                    {**evidence, "threshold": threshold, "window_starts": audio["window_starts"],
+                    {**evidence, "threshold": av_threshold, "window_starts": audio["window_starts"],
                      "audio_score": audio["trust_score"], "video_score": video["trust_score"],
                      "artifact_map": video.get("artifact_map")}))
         return result
@@ -165,7 +166,7 @@ def make_queue(pipeline: Pipeline, async_workers: int = 0) -> InMemoryQueue:
             task.media_path,
             media_kind_hint=task.media_kind_hint,
             modalities=opts.get("modalities"),
-            threshold=opts.get("threshold", 0.5),
+            threshold=opts.get("threshold"),
             force=opts.get("force", False),
         )
         task.result = asdict(result)

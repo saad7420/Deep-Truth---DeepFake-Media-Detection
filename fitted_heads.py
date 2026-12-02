@@ -29,6 +29,22 @@ def image_score(margins, face):
         raise ValueError("Nonfinite image margin")
     return float(_image_booster().inplace_predict(x)[0])
 
+def image_verdict(score: float, threshold: float | None = None):
+    """Report bands at the same two-decimal percentage precision as the case API."""
+    if not np.isfinite(score):
+        return "UNKNOWN", "No usable image score"
+    if threshold is not None:
+        return ("FAKE", "Manipulated") if score >= threshold else ("REAL", "Authentic")
+    percent = round(score * 100, 2)
+    if percent >= 75:
+        return "FAKE", "Highly likely manipulated"
+    if percent >= 60:
+        return "FAKE", "Likely manipulated"
+    if percent >= 50:
+        return "UNKNOWN", "Weak evidence of manipulation"
+    return "REAL", "Likely authentic"
+
+
 def clip_features(margins, names, windows):
     out = {}
     for name in names:

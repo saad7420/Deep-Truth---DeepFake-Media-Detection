@@ -51,14 +51,19 @@ unpacked** → select the `extension/` directory (the parent of `source/`).
 5. Recent scans collect in the popup, each linking to its full case in the
    console.
 
+On YouTube and Instagram, **Open video**, **Open reel** or **Open post** takes
+you from a preview to its media. Click **Verify** on the media you want.
+A direct video file goes to the video pipeline. For a streamed player, start
+playback and click **Verify playback (up to 8s)**. The extension records the
+selected player and labels the case as a playback sample. The score applies
+to that re-encoded excerpt. Upload the original file for a full-file verdict.
+
 ## What it will not scan
 
 Some media genuinely cannot be captured from the page, and the badge says which
 rather than starting a scan that is bound to fail:
 
-- **Streamed players** (YouTube and most video platforms). These use Media
-  Source Extensions and expose only a `blob:` URL that is meaningless outside
-  the page. Download the clip and upload it in the console instead.
+- **Players that block recording**, including protected playback. Upload an available original file in the console.
 - **Inline `data:` URLs.**
 - **Formats the server rejects.** The accepted list mirrors
   `server/app/services/analyser.py::ALLOWED_TYPES` exactly, and the size cap

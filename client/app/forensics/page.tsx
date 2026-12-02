@@ -335,7 +335,7 @@ export default function ForensicsHubPage() {
               title={activeCase ? `Result · ${activeCase.caseId}` : "Result"}
               hint={
                 activeCase
-                  ? VERDICT[activeCase.status].summary
+                  ? activeCase.analysisResults.find(row => row.details?.tier === "summary")?.details?.verdict_label ?? VERDICT[activeCase.status].summary
                   : "Submit a file and the verdict appears here"
               }
               action={activeCase ? <StatusBadge status={activeCase.status} size="sm" /> : undefined}

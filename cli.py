@@ -15,7 +15,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from .config import VIDEO_EXTS, AUDIO_EXTS, IMAGE_EXTS, LOG_DIR
+from .config import VIDEO_EXTS, AUDIO_EXTS, IMAGE_EXTS, LOG_DIR, DEFAULT_THRESHOLD
 from .pipeline import Pipeline, make_queue
 from .registry import Registry
 from .task_queue import Task, TaskStatus
@@ -47,16 +47,16 @@ def gather_inputs(path: Path) -> list[Path]:
     raise FileNotFoundError(path)
 
 
-def build_pipeline(device: str | None, threshold: float) -> Pipeline:
+def build_pipeline(device: str | None, threshold: float | None = None) -> Pipeline:
     registry = Registry(
-        video_inferencer=VideoInferencer(device=device, threshold=threshold),
+        video_inferencer=VideoInferencer(device=device, threshold=DEFAULT_THRESHOLD if threshold is None else threshold),
         image_inferencer=ImageInferencer(device=device, threshold=threshold),
     )
     return Pipeline(registry=registry)
 
 
 def run_inline(log, pipeline: Pipeline, files: list[Path],
-               threshold: float, force: bool) -> list[dict]:
+               threshold: float | None, force: bool) -> list[dict]:
     results = []
     for f in files:
         log.info("")
@@ -74,7 +74,7 @@ def run_inline(log, pipeline: Pipeline, files: list[Path],
 
 
 def run_via_queue(log, pipeline: Pipeline, files: list[Path],
-                  threshold: float, force: bool, workers: int) -> list[dict]:
+                  threshold: float | None, force: bool, workers: int) -> list[dict]:
     queue = make_queue(pipeline, async_workers=workers)
     task_ids = []
     for f in files:
@@ -111,7 +111,7 @@ def print_result(log, result):
     log.info(f"media: kind={result.media_info.get('kind')} "
              f"duration={result.media_info.get('duration_seconds')}")
     for modality, ir in result.inferences.items():
-        log.info(f"[{modality}] verdict={ir['verdict']} "
+        log.info(f"[{modality}] verdict={ir.get('verdict_label', ir['verdict'])} "
                  f"trust={ir['trust_score']:.3f} "
                  f"confidence={ir['confidence']:.3f}")
         log.info(f"        {ir['rationale']}")
@@ -150,7 +150,7 @@ def print_summary(log, results):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("input", help="File or directory")
-    ap.add_argument("--threshold", type=float, default=0.5)
+    ap.add_argument("--threshold", type=float, help="Override the default modality decision with a binary cutoff")
     ap.add_argument("--json", default=None, help="Save full results JSON")
     ap.add_argument("--device", default=None,
                     help="Override device, e.g. 'cuda:0' or 'cpu'")
@@ -167,7 +167,7 @@ def main():
         sys.exit(2)
     log.info(f"found {len(files)} input file(s)")
 
-    pipeline = build_pipeline(args.device, args.threshold)
+    pipeline = build_pipeline(args.device)
 
     if args.queue_workers > 0 or False:
         results = run_via_queue(log, pipeline, files, args.threshold,

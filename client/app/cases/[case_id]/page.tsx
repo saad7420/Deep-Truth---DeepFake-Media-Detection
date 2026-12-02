@@ -204,7 +204,7 @@ export default function CaseReportPage() {
             <h1 className="font-display text-2xl font-bold tracking-tight text-white [overflow-wrap:anywhere] lg:text-3xl">
               {c.title}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">{meta.summary}</p>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">{summary?.evidence.verdict_label ?? meta.summary}</p>
 
             {summary && !analysing && (
               <span

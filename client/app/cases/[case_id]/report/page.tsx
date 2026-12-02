@@ -170,9 +170,9 @@ export default function ReportPage() {
               <h1 className="font-display text-2xl font-bold text-white print:text-slate-900">
                 {c.title}
               </h1>
-              <p className={cn("mt-1 font-display text-lg font-bold", meta.text)}>{meta.label}</p>
+              <p className={cn("mt-1 font-display text-lg font-bold", meta.text)}>{summary?.evidence.verdict_label ?? meta.label}</p>
               <p className="mt-1.5 max-w-md text-sm text-slate-400 print:text-slate-600">
-                {meta.summary}
+                {summary?.evidence.verdict_label ? "Image ensemble score band" : meta.summary}
               </p>
               <p className="mt-2 font-mono text-xs text-slate-500">
                 {engineNameFor(c.mediaType)}
@@ -185,7 +185,7 @@ export default function ReportPage() {
                 Fused risk score
               </p>
               <p className={cn("tabular text-5xl font-bold leading-none", tone.text)}>
-                {c.riskScore.toFixed(1)}
+                {summary?.evidence.verdict_label ? c.riskScore : c.riskScore.toFixed(1)}
                 <span className="text-2xl text-slate-600">%</span>
               </p>
             </div>

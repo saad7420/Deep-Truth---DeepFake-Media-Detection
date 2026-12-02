@@ -89,7 +89,7 @@ const SUMMARY_ROWS: Record<string, MediaType> = {
 /** Keys the visual (ViViT) engine puts in `evidence`. */
 export interface VideoEvidence {
   rationale?: string;
-  verdict?: "FAKE" | "REAL";
+  verdict?: "FAKE" | "REAL" | "UNKNOWN";
   audio_score?: number;
   video_score?: number;
   window_starts?: number[];
@@ -101,6 +101,7 @@ export interface VideoEvidence {
 
 /** Keys the image (ViT-B/16) engine puts in `evidence`. */
 export interface ImageEvidence {
+  verdict_label?: string;
   rationale?: string;
   policy?: string;
   generalist_avg?: number;

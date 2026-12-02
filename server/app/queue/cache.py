@@ -112,7 +112,9 @@ def normalise_url(raw: str) -> str | None:
 
 
 def _result_key(media_type: str, sha: str) -> str:
-    return key("cache", "res", CACHE_VERSION, media_type, sha)
+    # Retire image results from the previous binary decision policy.
+    family = "image-bands-v1" if media_type == "image" else media_type
+    return key("cache", "res", CACHE_VERSION, family, sha)
 
 
 def _url_key(normalised: str) -> str:

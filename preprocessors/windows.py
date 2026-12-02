@@ -85,7 +85,17 @@ def prepare(path, info, wanted):
             duration = len(wave)/16000 if wave is not None else float("inf")
             if cap is not None:
                 fps, total = cap.get(cv2.CAP_PROP_FPS), int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-                if not (fps>0 and total>0): raise ValueError("Video is missing a usable frame rate or frame count")
+                if not np.isfinite(fps) or fps <= 0:
+                    raise ValueError("Video is missing a usable frame rate")
+                if total <= 0:
+                    # Browser-recorded WebM often omits duration and frame count.
+                    total = 0
+                    while cap.grab():
+                        total += 1
+                    cap.release()
+                    if not total:
+                        raise ValueError("Video contains no decodable frames")
+                    cap = cv2.VideoCapture(str(path))
                 duration = min(duration,total/fps)
             if not np.isfinite(duration): raise ValueError("No usable stream")
             starts = window_starts(duration)

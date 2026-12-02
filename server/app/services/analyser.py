@@ -112,6 +112,8 @@ def _engine_result_row(case_id: str, label: str, result: EngineResult) -> dict:
     # to the operator as a positive detection.
     if result.confidence <= 0:
         row_label = "INCONCLUSIVE"
+    elif result.evidence.get("verdict_label"):
+        row_label = result.evidence["verdict_label"]
     elif result.fake_prob >= 0.5:
         row_label = "SYNTHETIC"
     else:
@@ -224,7 +226,7 @@ async def _analyse_with_engine(case_db_id: str, file_path: str,
     # confidence == 0.0 is every engine's "ignore me" signal (neutral_result,
     # stubs), so never let it drive an authentic/manipulated verdict.
     verdict = result.evidence.get("verdict")
-    status = {"FAKE": "manipulated", "REAL": "authentic"}.get(verdict, _status(result.fake_prob))
+    status = {"FAKE": "manipulated", "REAL": "authentic", "UNKNOWN": "inconclusive"}.get(verdict, _status(result.fake_prob))
     if result.confidence <= 0:
         status = "inconclusive"
     if modality == "audio":

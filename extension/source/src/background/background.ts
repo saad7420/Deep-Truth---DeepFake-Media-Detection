@@ -111,6 +111,12 @@ function broadcast(record: ScanRecord): void {
   });
 }
 
+function imageLabel(rows: { model_name: string; label: string }[] | undefined, mediaType: string) {
+  if (mediaType !== 'image') return undefined;
+  const label = rows?.find(r => r.model_name === 'Image Ensemble (fused)')?.label;
+  return label && label !== label.toUpperCase() ? label : undefined;
+}
+
 function recordFromCase(c: CaseResponse, base: ScanRecord): ScanRecord {
   return {
     ...base,
@@ -118,6 +124,7 @@ function recordFromCase(c: CaseResponse, base: ScanRecord): ScanRecord {
     status: c.status,
     riskScore: c.status === 'processing' ? undefined : c.riskScore,
     explanation: explain(c),
+    verdictLabel: imageLabel(c.analysisResults, c.mediaType),
     experimental: isExperimental(c),
     timestamp: Date.now(),
   };
@@ -224,7 +231,7 @@ async function startAnalysis(payload: StartAnalysisPayload): Promise<StartAnalys
     // Skipped when the server is too old to know the case's public id:
     // without it the record could not link anywhere, and a scan the operator
     // cannot open is worse than one that took a few seconds longer.
-    const cached = await lookupCachedUrl(apiUrl, mediaUrl, mediaType);
+    const cached = payload.playbackSample ? null : await lookupCachedUrl(apiUrl, mediaUrl, mediaType);
     if (cached?.sourceCaseId && cached.status) {
       const record: ScanRecord = {
         caseId: cached.sourceCaseId,
@@ -234,6 +241,7 @@ async function startAnalysis(payload: StartAnalysisPayload): Promise<StartAnalys
         status: cached.status,
         riskScore: cached.riskScore,
         fromCache: true,
+        verdictLabel: imageLabel(cached.analysisResults, mediaType),
         timestamp: Date.now(),
       };
       await upsertRecord(record);
@@ -247,7 +255,17 @@ async function startAnalysis(payload: StartAnalysisPayload): Promise<StartAnalys
     // Saves the user downloading the media only to upload it again. Skipped
     // outright for blob:/data: URLs, which name nothing outside this page.
     let c: CaseResponse | null = null;
-    if (!isBrowserOnlyUrl(mediaUrl)) {
+    if (payload.playbackSample) {
+      const { base64, mime } = payload.playbackSample;
+      if (mediaType !== 'video' || !['video/mp4', 'video/webm'].includes(mime) || base64.length > 16 * 1024 * 1024)
+        throw new Error('Unsupported playback sample.');
+      const bytes = Uint8Array.from(atob(base64), ch => ch.charCodeAt(0));
+      c = await createCase(apiUrl, {
+        blob: new Blob([bytes], { type: mime }), contentType: mime, mediaType,
+        title: ('Playback sample · ' + title).slice(0, 200),
+        notes: notes + '. Analysis covers up to eight seconds of browser-recorded playback.',
+      });
+    } else if (!isBrowserOnlyUrl(mediaUrl)) {
       try {
         c = await createCaseFromUrl(apiUrl, { mediaUrl, mediaType, title, notes });
       } catch (err) {
@@ -281,6 +299,7 @@ async function startAnalysis(payload: StartAnalysisPayload): Promise<StartAnalys
       pageUrl,
       mediaType,
       status: c.status,
+      sampledPlayback: !!payload.playbackSample,
       timestamp: Date.now(),
     };
 

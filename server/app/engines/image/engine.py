@@ -40,8 +40,7 @@ class ImageForensicsEngine(Engine):
             pipeline = get_pipeline()
             result = pipeline.analyze(Path(inp.artifact_path),
                                       media_kind_hint="image",
-                                      modalities=["image"],
-                                      threshold=0.5)
+                                      modalities=["image"])
         except Exception as e:
             log.exception("[M7b] image analysis failed")
             return neutral_result("image", f"ImageForensicsEngine failed: {e}")
@@ -67,6 +66,7 @@ class ImageForensicsEngine(Engine):
                 "per_model_role":  ir.get("per_model_role"),
                 "policy":          ir.get("policy"),
                 "verdict":         ir.get("verdict"),
+                "verdict_label":   ir.get("verdict_label"),
                 "generalist_avg":  ir.get("generalist_avg"),
                 "face_avg":        ir.get("face_avg"),
                 "face_detected":   ir.get("face_detected"),

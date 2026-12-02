@@ -13,18 +13,20 @@
    Instagram. One layer, viewport coordinates, no inherited context.
    ========================================================================= */
 
-import type { CaseStatus, MediaType, ScanRecord, StartAnalysisResponse } from '../types';
+import type { CaseStatus, ScanRecord, StartAnalysisResponse } from '../types';
+
+import { captureSample, resolveTarget, type MediaEl } from './media';
 
 const LAYER_ID = 'deep-truth-overlay-layer';
 /** Anything smaller than this is an avatar, icon or tracking pixel. */
 const MIN_EDGE_PX = 120;
 
-type MediaEl = HTMLVideoElement | HTMLImageElement | HTMLAudioElement;
 
 interface Tracked {
   el: MediaEl;
   badge: HTMLButtonElement;
-  mediaType: MediaType;
+  identity: string;
+  settled?: boolean;
   /** Set once a scan is opened, so pushed updates can be matched back. */
   caseId?: string;
   resolvedUrl?: string;
@@ -62,50 +64,6 @@ function paint(badge: HTMLButtonElement, key: string, label: string, title?: str
 }
 
 /* ── Media URL resolution ────────────────────────────────────────────────── */
-
-function mediaTypeOf(el: MediaEl): MediaType {
-  if (el.tagName === 'VIDEO') return 'video';
-  if (el.tagName === 'AUDIO') return 'audio';
-  return 'image';
-}
-
-/**
- * Work out a URL the service worker can actually download.
- *
- * Returns null with a reason for media the extension genuinely cannot fetch,
- * rather than starting a scan that is bound to fail. MSE-backed players
- * (YouTube, most streaming sites) expose only a `blob:` URL that is valid
- * inside the page and meaningless anywhere else, so those are declined up
- * front with an explanation.
- */
-function resolveUrl(el: MediaEl): { url: string } | { error: string } {
-  let src = '';
-
-  if (el.tagName === 'IMG') {
-    const img = el as HTMLImageElement;
-    // currentSrc reflects what the browser picked from srcset.
-    src = img.currentSrc || img.src || '';
-  } else {
-    const media = el as HTMLVideoElement | HTMLAudioElement;
-    src = media.currentSrc || media.src || '';
-    if (!src) {
-      const source = media.querySelector('source');
-      src = source?.src ?? '';
-    }
-  }
-
-  if (!src) return { error: 'This element has no downloadable source.' };
-  if (src.startsWith('blob:')) {
-    return {
-      error:
-        'This is a streamed player, not a file. The extension can only verify media served as a plain file — download the clip and upload it in the console instead.',
-    };
-  }
-  if (src.startsWith('data:')) {
-    return { error: 'Inline data URLs are not supported. Upload the file in the console instead.' };
-  }
-  return { url: src };
-}
 
 /* ── Overlay layer ───────────────────────────────────────────────────────── */
 
@@ -191,7 +149,6 @@ function requestReposition(): void {
 /* ── Attach / detach ─────────────────────────────────────────────────────── */
 
 function eligible(el: MediaEl): boolean {
-  if (tracked.has(el)) return false;
   if (el.closest(`#${LAYER_ID}`)) return false;
 
   const r = el.getBoundingClientRect();
@@ -204,11 +161,17 @@ function eligible(el: MediaEl): boolean {
 function attach(el: MediaEl): void {
   if (!eligible(el)) return;
 
-  const mediaType = mediaTypeOf(el);
+  const target = resolveTarget(el);
+  const identity = target.kind + ':' + ('url' in target ? target.url : '') +
+    (target.kind === 'sample' ? ':' + location.href : '');
+  if (tracked.get(el)?.identity === identity) return;
+  detach(el);
   const badge = makeBadge();
-  const entry: Tracked = { el, badge, mediaType };
+  const entry: Tracked = { el, badge, identity };
 
-  paint(badge, 'idle', '⚡ Verify with Deep Truth');
+  const label = target.kind === 'open' ? target.label
+    : target.kind === 'sample' ? 'Verify playback (up to 8s)' : 'Verify with Deep Truth';
+  paint(badge, 'idle', '⚡ ' + label);
 
   badge.addEventListener('click', (e) => {
     e.preventDefault();
@@ -240,28 +203,41 @@ function clearAll(): void {
 async function beginScan(entry: Tracked): Promise<void> {
   if (!contextValid()) return;
 
-  const resolved = resolveUrl(entry.el);
-  if ('error' in resolved) {
-    paint(entry.badge, 'failed', '⚠ Cannot verify', resolved.error);
+  const resolved = resolveTarget(entry.el);
+  if (resolved.kind === 'open') {
+    location.assign(resolved.url);
+    return;
+  }
+  if (resolved.kind === 'unavailable') {
+    paint(entry.badge, 'failed', '⚠ Cannot verify', resolved.reason);
     return;
   }
 
   entry.resolvedUrl = resolved.url;
+  entry.caseId = undefined;
+  entry.settled = false;
   paint(entry.badge, 'processing', '◌ Uploading…', 'Sending this media to the analysis server');
   entry.badge.disabled = true;
 
   let response: StartAnalysisResponse | undefined;
   try {
+    let playbackSample;
+    if (resolved.kind === 'sample') {
+      paint(entry.badge, 'processing', 'Recording playback…', 'Keep the selected video playing for up to eight seconds.');
+      playbackSample = await captureSample(resolved.player);
+      paint(entry.badge, 'processing', 'Uploading playback sample…');
+    }
     response = await chrome.runtime.sendMessage({
       type: 'START_ANALYSIS',
       payload: {
         mediaUrl: resolved.url,
         pageUrl: window.location.href,
-        mediaType: entry.mediaType,
+        mediaType: resolved.kind === 'sample' ? 'video' : resolved.mediaType,
+        playbackSample,
       },
     });
-  } catch {
-    response = { ok: false, error: 'The extension was reloaded. Refresh the page and try again.' };
+  } catch (err) {
+    response = { ok: false, error: err instanceof Error ? err.message : 'Could not start analysis.' };
   }
 
   entry.badge.disabled = false;
@@ -272,6 +248,7 @@ async function beginScan(entry: Tracked): Promise<void> {
   }
 
   entry.caseId = response.caseId;
+  if (entry.settled) return;
   paint(entry.badge, 'processing', '◌ Analysing…', `Case ${response.caseId} is running`);
 }
 
@@ -290,9 +267,10 @@ function applyUpdate(record: ScanRecord): void {
       return;
     }
 
+    t.settled = true;
     const status: CaseStatus = record.status;
     const p = PALETTE[status] ?? PALETTE.failed;
-    const score = typeof record.riskScore === 'number' ? ` · ${Math.round(record.riskScore)}%` : '';
+    const score = typeof record.riskScore === 'number' ? ` · ${(record.verdictLabel ? record.riskScore : Math.round(record.riskScore))}%` : '';
     const icon =
       status === 'manipulated'
         ? '⛔'
@@ -310,12 +288,13 @@ function applyUpdate(record: ScanRecord): void {
       record.experimental
         ? 'UNVALIDATED MODEL — provisional result, may report real media as fake.'
         : null,
+      record.sampledPlayback ? 'Verdict for the recorded playback sample (up to eight seconds).' : null,
       record.error ?? record.explanation ?? `Case ${record.caseId}`,
     ]
       .filter(Boolean)
       .join('\n\n');
 
-    paint(t.badge, status, `${icon} ${p.text}${score}${flask}`, detail);
+    paint(t.badge, status, `${icon} ${record.sampledPlayback ? 'Sample · ' : ''}${record.verdictLabel ?? p.text}${score}${flask}`, detail);
   });
 }
 

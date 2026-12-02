@@ -232,7 +232,7 @@ const Popup: React.FC = () => {
               return (
                 <li key={r.caseId} className="dt-item">
                   <div className="dt-item-top">
-                    <span className={`dt-verdict ${v.cls}`}>{v.label}</span>
+                    <span className={`dt-verdict ${v.cls}`}>{r.verdictLabel ?? v.label}</span>
                     {r.experimental && (
                       <span
                         className="dt-experimental"
@@ -250,13 +250,13 @@ const Popup: React.FC = () => {
                       </span>
                     )}
                     {typeof r.riskScore === 'number' && (
-                      <span className="dt-score">{Math.round(r.riskScore)}%</span>
+                      <span className="dt-score">{r.verdictLabel ? r.riskScore : Math.round(r.riskScore)}%</span>
                     )}
                     <span className="dt-time">{timeAgo(r.timestamp)}</span>
                   </div>
 
                   <p className="dt-item-source">
-                    <span className="dt-badge-type">{r.mediaType}</span>
+                    <span className="dt-badge-type">{r.sampledPlayback ? 'Playback sample' : r.mediaType}</span>
                     {hostOf(r.pageUrl)}
                   </p>
 
