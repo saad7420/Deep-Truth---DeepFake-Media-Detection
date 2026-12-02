@@ -89,6 +89,10 @@ const SUMMARY_ROWS: Record<string, MediaType> = {
 /** Keys the visual (ViViT) engine puts in `evidence`. */
 export interface VideoEvidence {
   rationale?: string;
+  verdict?: "FAKE" | "REAL";
+  audio_score?: number;
+  video_score?: number;
+  window_starts?: number[];
   face_avg?: number;
   genvideo_score?: number;
   n_face_detected?: number;
@@ -419,8 +423,8 @@ export function verdictFromRisk(risk: number): CaseStatus {
 /** Which engine ran, in words, for the modality label on the report. */
 export function engineNameFor(mediaType: MediaType): string {
   return {
-    video: "Visual forensics — ViViT ensemble",
+    video: "Video forensics — synchronized window ensemble",
     image: "Image forensics — ViT-B/16 ensemble",
-    audio: "Audio forensics — WavLM-Large",
+    audio: "Audio forensics — WavLM-Large ensemble",
   }[mediaType];
 }

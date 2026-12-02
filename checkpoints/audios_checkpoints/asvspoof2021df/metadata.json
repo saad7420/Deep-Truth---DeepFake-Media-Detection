@@ -1,0 +1,9 @@
+{
+  "dataset": "asvspoof2021df",
+  "epoch": 7,
+  "val_eer": 0.012374779021803166,
+  "recommended_threshold": 0.0002601723244879395,
+  "architecture": "WavLMClassifier(top-6 layers unfrozen, 1024-256-64-2 head)",
+  "warm_started_from": "/kaggle/working/audio_ckpt/warm_start/model.pt",
+  "pushed_at": "2026-11-22 17:48:47"
+}

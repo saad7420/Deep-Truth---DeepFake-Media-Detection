@@ -522,6 +522,11 @@ def _run(case_db_id: str, media_type: str, file_path: str):
         run_analysis(case_db_id, media_type, str(path))
     )
 
+    for row in rows:
+        details = json.loads(row["details"]) if isinstance(row["details"], str) else row["details"]
+        if details.get("tier") == "summary" and details.get("error"):
+            raise RuntimeError(details["error"])
+
     # run_analysis swallows engine exceptions and reports this shape instead.
     # Raising here routes it into the retry path above — the engine blew up
     # for a reason the analyser could not attribute, and those are usually

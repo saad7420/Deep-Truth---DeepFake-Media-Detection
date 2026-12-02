@@ -259,7 +259,7 @@ if ($Py) {
 import importlib
 need = {'torch':'torch','transformers':'transformers','peft':'peft','fastapi':'fastapi',
         'celery':'celery','redis':'redis','httpx':'httpx','reportlab':'reportlab',
-        'aiosqlite':'aiosqlite','PIL':'pillow','cv2':'opencv-python','av':'av','uvicorn':'uvicorn'}
+        'aiosqlite':'aiosqlite','PIL':'pillow','cv2':'opencv-python','xgboost':'xgboost','facenet_pytorch':'facenet-pytorch','av':'av','uvicorn':'uvicorn'}
 missing=[]
 for m,p in need.items():
     try: importlib.import_module(m)
@@ -309,9 +309,13 @@ $i = Count-Adapters (Join-Path $RepoRoot 'checkpoints\images_checkpoints')
 if ($v -gt 0) { Write-Ok "video: $v adapters" } else { Write-Bad 'no video adapters in videos_checkpoints\'; $missing = 1 }
 if ($i -gt 0) { Write-Ok "image: $i adapters" } else { Write-Bad 'no image adapters in images_checkpoints\'; $missing = 1 }
 
-if (Get-ChildItem (Join-Path $RepoRoot 'checkpoints\audios_checkpoints') -Filter *.pt -ErrorAction SilentlyContinue) {
-    Write-Ok 'audio checkpoint present'
-} else { Write-Info 'audio: no .pt — engine stays a stub (expected; weights are gitignored)' }
+if ($Py) {
+    $fetchAudio = Join-Path $RepoRoot 'scripts/fetch_audio.py'
+    & $Py $fetchAudio --check
+    if ($LASTEXITCODE -eq 0) { Write-Ok 'four WavLM checkpoints present' }
+    elseif ($Check) { Write-Bad 'audio checkpoint bank incomplete'; $missing = 1 }
+    else { & $Py $fetchAudio; if ($LASTEXITCODE -ne 0) { Write-Bad 'audio checkpoint download failed'; exit 1 } }
+}
 
 if (Get-ChildItem (Join-Path $RepoRoot 'checkpoints\srm_checkpoints') -Filter *.pt -ErrorAction SilentlyContinue) {
     Write-Ok 'SRM checkpoint present'

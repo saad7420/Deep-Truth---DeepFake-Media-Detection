@@ -51,11 +51,6 @@ def bootstrap() -> Path:
                           str(ckpts / "videos_checkpoints"))
     os.environ.setdefault("DEEPTRUTH_IMAGE_CHECKPOINTS",
                           str(ckpts / "images_checkpoints"))
-    # Audio and SRM only switch from stub to real model when these are set,
-    # so set them only when the weights are actually on disk.
-    if (ckpts / "audios_checkpoints" / "model.pt").is_file():
-        os.environ.setdefault("DEEPTRUTH_AUDIO_CHECKPOINT",
-                              str(ckpts / "audios_checkpoints"))
     if (ckpts / "srm_checkpoints" / "model.pt").is_file():
         os.environ.setdefault("DEEPTRUTH_SRM_CHECKPOINT",
                               str(ckpts / "srm_checkpoints" / "model.pt"))
@@ -83,6 +78,18 @@ def get_pipeline():
         return _pipeline
 
     bootstrap()
+    # Git clones may be named after the repository rather than the Python package.
+    if "deeptruth_pipeline" not in sys.modules:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("deeptruth_pipeline", PROJECT_ROOT / "__init__.py",
+                            submodule_search_locations=[str(PROJECT_ROOT)])
+        package = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = package
+        try:
+            spec.loader.exec_module(package)
+        except BaseException:
+            sys.modules.pop(spec.name, None)
+            raise
     from deeptruth_pipeline import Pipeline, Registry
 
     _pipeline = Pipeline(registry=Registry())

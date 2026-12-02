@@ -30,11 +30,8 @@ Routing:
     If the preprocessor didn't produce one (no face / MTCNN unavailable), the
     checkpoint is skipped for this input.
 
-Outputs are softmax probabilities (NEVER raw logits) so the ensemble mean
-isn't biased by per-checkpoint logit temperature.
-
-Loaded models cache on the instance across predict() calls. Call .unload()
-to release GPU memory.
+The report exposes per-checkpoint softmax scores. The fitted XGBoost head
+consumes fake-minus-real logits and a face-present flag.
 """
 from __future__ import annotations
 import json
@@ -52,7 +49,8 @@ from ..config import (
     IMAGE_INPUT_SIZE, IMAGE_FACE_MARGIN, USE_FP16, DEFAULT_THRESHOLD,
     ARTIFACT_MAPS_ENABLED, ARTIFACT_MAP_MIN_SCORE,
 )
-from ..ensemble import image_ensemble_decide
+from ..fitted_heads import image_score
+from scipy.special import expit
 
 log = logging.getLogger(__name__)
 
@@ -143,6 +141,7 @@ def _build_base_model(backbone_id: str):
     from transformers import ViTForImageClassification
     return ViTForImageClassification.from_pretrained(
         backbone_id,
+        revision="b4569560a39a0f1af58e3ddaf17facf20ab919b0" if backbone_id == "google/vit-base-patch16-224-in21k" else None,
         num_labels=2,
         ignore_mismatched_sizes=True,
     )
@@ -264,7 +263,7 @@ class ImageInferencer(Inferencer):
                  backbone_id: str | None = None,
                  device: str | None = None,
                  threshold: float = DEFAULT_THRESHOLD,
-                 keep_models_loaded: bool = True):
+                 keep_models_loaded: bool = False):
         self.checkpoint_dir = (Path(checkpoint_dir) if checkpoint_dir
                                else IMAGE_CHECKPOINT_DIR)
         self.backbone_id = backbone_id or IMAGE_BACKBONE_ID
@@ -344,6 +343,9 @@ class ImageInferencer(Inferencer):
         return inputs["pixel_values"].to(self._device)
 
     def _forward(self, model, pixel_values) -> float:
+        return float(expit(self._margin(model, pixel_values)))
+
+    def _margin(self, model, pixel_values) -> float:
         import torch
         # Same PEFT TaskType.FEATURE_EXTRACTION forward-signature bug as
         # inferencers/video.py — see that file's _predict_one for the full
@@ -357,10 +359,10 @@ class ImageInferencer(Inferencer):
             else:
                 out = call_target(pixel_values=pixel_values)
             logits = out.logits.float()
-            probs = torch.softmax(logits, dim=-1).cpu().numpy()[0]
+            margin = (logits[0, 1] - logits[0, 0]).item()
         # Class 1 = fake. Matches the training-time label convention used
         # across every image_*_lora_best checkpoint.
-        return float(probs[1])
+        return margin
 
     @staticmethod
     def _face_rect_in_frame(preprocessed: dict[str, Any]) -> tuple[int, int, int, int] | None:
@@ -423,6 +425,7 @@ class ImageInferencer(Inferencer):
 
         per_ckpt: dict[str, float] = {}
         per_ckpt_role: dict[str, str] = {}
+        margins = {}
         skipped: list[dict] = []
 
         want_maps = bool(opts.get("artifact_maps", ARTIFACT_MAPS_ENABLED))
@@ -445,7 +448,8 @@ class ImageInferencer(Inferencer):
             t0 = time.time()
             try:
                 model = self._get_model(ckpt)
-                p_fake = self._forward(model, pixel_values)
+                margins[slug] = self._margin(model, pixel_values)
+                p_fake = float(expit(margins[slug]))
                 per_ckpt[slug] = p_fake
                 per_ckpt_role[slug] = ckpt["role"]
                 log.info(f"  image_{slug:<16s}  P(fake)={p_fake:.4f}  "
@@ -479,13 +483,9 @@ class ImageInferencer(Inferencer):
                 if not self.keep_loaded:
                     self._release_model(slug)
 
-        decision = image_ensemble_decide(per_ckpt, face_detected)
+        ens = image_score(margins, face_detected)
         threshold = float(opts.get("threshold", self.threshold))
-        ens = decision["ensemble"]
-        if ens != ens:  # NaN check
-            verdict = "UNKNOWN"
-        else:
-            verdict = "FAKE" if ens >= threshold else "REAL"
+        verdict = "FAKE" if ens >= threshold else "REAL"
 
         artifact = self._write_artifact_map(whole_path, whole_arr,
                                             frame_maps, per_ckpt)
@@ -495,17 +495,12 @@ class ImageInferencer(Inferencer):
             modality="image",
             trust_score=float(ens) if ens == ens else float("nan"),
             verdict=verdict,
-            confidence=float(decision["confidence"]),
+            confidence=1.0,
             per_model=per_ckpt,
-            rationale=decision["rationale"],
+            rationale="XGBoost combined the ViT checkpoint margins and the face-detection flag.",
             extra={
-                "policy":          decision["policy"],
-                "generalist_avg":  decision["generalist_avg"],
-                "face_avg":        decision["face_avg"],
-                "face_trusted":    decision["face_trusted"],
-                "face_detected":   face_detected,
-                "n_generalist":    decision["n_generalist"],
-                "n_face":          decision["n_face"],
+                "policy": "xgboost",
+                "face_detected": face_detected,
                 "per_model_role":  per_ckpt_role,
                 "skipped":         skipped,
                 "threshold":       threshold,

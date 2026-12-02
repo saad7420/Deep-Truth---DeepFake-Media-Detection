@@ -29,7 +29,7 @@ import { PublicHeader } from "@/app/components/Navigation";
 import { Button } from "@/app/components/ui/button";
 import { useStats } from "@/app/hooks/use-cases";
 import { cn } from "@/app/lib/utils";
-import { RISK_BANDS } from "@/app/shared/schema";
+
 
 const ENGINES = [
   {
@@ -179,18 +179,16 @@ export default function LandingPage() {
             />
             <SignalCard
               label="Fusion layer"
-              reading="Disagreement"
-              verdict="Voice clone"
+              reading="Combined evidence"
+              verdict="Assess manipulation"
               tone="indigo"
-              note="Two confident engines pointing opposite ways is escalated, not averaged into an inconclusive middle."
+              note="The ensemble scores this pattern against examples of genuine and edited clips."
             />
           </div>
 
           <p className="mt-8 max-w-3xl text-sm leading-relaxed text-slate-400">
-            A plain weighted average would let those two readings cancel out into an unhelpful{" "}
-            <span className="text-amber-400">inconclusive</span>. Instead the fusion layer treats the
-            conflict itself as the signal and names the manipulation type, so the report tells you{" "}
-            <em className="not-italic text-white">what</em> was faked, not just that something was.
+            DeepTruth compares audio and visual checkpoint scores with patterns learned from
+            original clips, audio edits, video edits, and clips edited in both modalities.
           </p>
         </div>
       </section>
@@ -246,7 +244,7 @@ export default function LandingPage() {
               { n: "01", t: "Validate and store", d: "Type and size are checked before anything touches disk." },
               { n: "02", t: "Split the streams", d: "Video is separated into its audio track and a sampled set of informative keyframes — not every frame, which is what keeps this fast." },
               { n: "03", t: "Run the engines", d: "Visual, audio and noise-residual analysis run off the request thread, in parallel where the modality allows." },
-              { n: "04", t: "Fuse and report", d: `Scores combine into one trust score: authentic at or below ${RISK_BANDS.authentic}%, manipulated at or above ${RISK_BANDS.manipulated}%.` },
+              { n: "04", t: "Fuse and report", d: `The fitted ensemble returns a verdict and a risk index.` },
             ].map((s, i, arr) => (
               <li key={s.n} className="flex gap-6">
                 <div className="flex flex-col items-center">

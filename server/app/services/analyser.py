@@ -1,23 +1,4 @@
-"""
-analyser.py — Forensic analysis pipeline.
-
-Video now goes through app.registry's EngineRegistry (M7's fixed
-VisualForensicsEngine, built on deeptruth_pipeline) instead of the old
-app/services/inference/predictor.py + model_loader/detector.py, which
-had the checkpoint-weight-scaling bug and the frame-count/position-
-embedding architecture mismatch (see app/engines/visual/engine.py's
-docstring for the full explanation).
-
-Image analysis goes the same way as of the pipeline merge: the eight
-ViT-B/16 + LoRA image checkpoints are real, so `image` now resolves to
-ImageForensicsEngine (app/engines/image/engine.py) instead of the old
-"not yet implemented" placeholder row. Both branches share
-`_analyse_with_engine` so the DB rows, status mapping, and evidence
-handling stay identical across modalities.
-
-Audio is still M6's stub and deliberately reports confidence 0.0.
-"""
-
+"""Convert pipeline results into case verdicts, checkpoint rows and evidence."""
 from __future__ import annotations
 
 import asyncio
@@ -55,6 +36,10 @@ def _status(fake_prob_0_to_1: float) -> str:
 # isn't listed here still renders — the client falls back to the raw slug —
 # so adding a checkpoint doesn't require touching this table first.
 CHECKPOINT_LABELS = {
+    "asvspoof2021df": "ASVspoof 2021 DF",
+    "wavefake": "WaveFake",
+    "in-the-wild": "In-the-Wild",
+    "the-fake-or-real-dataset": "Fake-or-Real",
     # video (ViViT)
     "celebdf_v2":       "Celeb-DF v2",
     "deeperforensics":  "DeeperForensics",
@@ -196,7 +181,7 @@ async def run_analysis(
         return await _analyse_with_engine(case_db_id, file_path, "image",
                                           label="Image Ensemble (fused)")
     elif media_type == "audio":
-        return await _analyse_audio(case_db_id, file_path)
+        return await _analyse_with_engine(case_db_id, file_path, "audio", label="Audio Ensemble (fused)")
 
     return (0.0, 0.0, "failed", [])
 
@@ -238,7 +223,12 @@ async def _analyse_with_engine(case_db_id: str, file_path: str,
     risk = round(result.fake_prob * 100, 2)
     # confidence == 0.0 is every engine's "ignore me" signal (neutral_result,
     # stubs), so never let it drive an authentic/manipulated verdict.
-    status = _status(result.fake_prob) if result.confidence > 0 else "inconclusive"
+    verdict = result.evidence.get("verdict")
+    status = {"FAKE": "manipulated", "REAL": "authentic"}.get(verdict, _status(result.fake_prob))
+    if result.confidence <= 0:
+        status = "inconclusive"
+    if modality == "audio":
+        return (risk, risk, status, rows)
 
     print(f"[Analyser] {modality} done — risk={risk:.1f}%  status={status}  "
           f"confidence={result.confidence:.2f}  "
@@ -266,49 +256,6 @@ async def _analyse_with_engine(case_db_id: str, file_path: str,
         print(f"[Analyser] srm supplementary pass failed (non-fatal): {exc}")
 
     return (risk, risk, status, rows)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# AUDIO — M6, stub (see app/engines/audio/stub.py)
-# ─────────────────────────────────────────────────────────────────────────────
-
-async def _analyse_audio(case_db_id: str, file_path: str) -> AnalysisTuple:
-    """Audio is still the M6 stub, but it is guarded exactly like the real
-    engines so that swapping AudioFakeNetStub for the WavLM implementation
-    (see app/engines/audio/stub.py) needs no change here.
-
-    Once the real engine lands it reports a non-zero confidence, and the
-    branch below starts producing genuine authentic/manipulated verdicts
-    instead of the fixed 50/inconclusive the stub yields.
-    """
-    engine = get_registry().get("audio")
-    if engine is None:
-        print("[Analyser] No engine registered for modality 'audio'")
-        return (0.0, 0.0, "failed", [])
-
-    try:
-        result: EngineResult = await asyncio.get_event_loop().run_in_executor(
-            None,
-            engine.analyze,
-            EngineInput(media_key=case_db_id, modality="audio",
-                        artifact_path=file_path, task_id=case_db_id),
-        )
-    except Exception as exc:
-        print(f"[Analyser] audio engine raised unexpectedly: {exc}")
-        return (0.0, 0.0, "failed", [])
-
-    label = ("AudioFakeNet (stub)" if result.confidence <= 0
-             else "Audio Ensemble (fused)")
-    row = _engine_result_row(case_db_id, label, result)
-
-    if result.confidence <= 0:
-        # Stub: report the neutral midpoint rather than a fabricated verdict.
-        return (50.0, 50.0, "inconclusive", [row])
-
-    risk = round(result.fake_prob * 100, 2)
-    print(f"[Analyser] audio done — risk={risk:.1f}%  "
-          f"confidence={result.confidence:.2f}")
-    return (risk, risk, _status(result.fake_prob), [row])
 
 
 # ─────────────────────────────────────────────────────────────────────────────

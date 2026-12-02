@@ -21,7 +21,7 @@ _THIS_FILE_ROOT = Path(__file__).resolve().parent
 DEEPTRUTH_ROOT = Path(os.environ.get("DEEPTRUTH_ROOT", str(_THIS_FILE_ROOT))).resolve()
 
 CHECKPOINT_DIR = Path(os.environ.get(
-    "DEEPTRUTH_CHECKPOINTS", DEEPTRUTH_ROOT / "videos_checkpoints")).resolve()
+    "DEEPTRUTH_CHECKPOINTS", DEEPTRUTH_ROOT / "checkpoints" / "videos_checkpoints")).resolve()
 
 CACHE_DIR = Path(os.environ.get(
     "DEEPTRUTH_CACHE", DEEPTRUTH_ROOT / "preprocessed")).resolve()
@@ -75,7 +75,7 @@ def _resolve_image_checkpoint_dir() -> Path:
     # modalities being pointed at the same folder. Falls back to its own
     # sibling folder instead, matching server/app/_dtp.py's bootstrap()
     # convention (PROJECT_ROOT / "images_checkpoints").
-    return DEEPTRUTH_ROOT / "images_checkpoints"
+    return DEEPTRUTH_ROOT / "checkpoints" / "images_checkpoints"
 
 IMAGE_CHECKPOINT_DIR = _resolve_image_checkpoint_dir()
 

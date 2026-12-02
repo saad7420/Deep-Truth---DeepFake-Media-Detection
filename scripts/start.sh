@@ -279,7 +279,7 @@ MISSING_PY="$("$PY" - <<'PYEOF' 2>/dev/null || true
 import importlib
 need = {"torch":"torch","transformers":"transformers","peft":"peft","fastapi":"fastapi",
         "celery":"celery","redis":"redis","httpx":"httpx","reportlab":"reportlab",
-        "aiosqlite":"aiosqlite","PIL":"pillow","cv2":"opencv-python","av":"av",
+        "aiosqlite":"aiosqlite","PIL":"pillow","cv2":"opencv-python","av":"av","xgboost":"xgboost","facenet_pytorch":"facenet-pytorch",
         "uvicorn":"uvicorn","reportlab.pdfgen":"reportlab"}
 missing = []
 for mod, pkg in need.items():
@@ -324,9 +324,13 @@ I="$(count_adapters "$REPO_ROOT/checkpoints/images_checkpoints")"
 [[ "$V" -gt 0 ]] && ok "video: $V adapters"  || { bad "no video adapters in videos_checkpoints/"; MISSING=1; }
 [[ "$I" -gt 0 ]] && ok "image: $I adapters"  || { bad "no image adapters in images_checkpoints/"; MISSING=1; }
 
-ls "$REPO_ROOT"/checkpoints/audios_checkpoints/*.pt >/dev/null 2>&1 \
-  && ok "audio checkpoint present" \
-  || info "audio: no .pt — engine stays a stub (expected; weights are gitignored)"
+if "$PY" "$REPO_ROOT/scripts/fetch_audio.py" --check; then
+  ok "four WavLM checkpoints present"
+elif [[ "$MODE" == "check" ]]; then
+  bad "audio checkpoint bank incomplete"; MISSING=1
+else
+  "$PY" "$REPO_ROOT/scripts/fetch_audio.py" || die "audio checkpoint download failed"
+fi
 ls "$REPO_ROOT"/checkpoints/srm_checkpoints/*.pt >/dev/null 2>&1 \
   && ok "SRM checkpoint present" \
   || info "SRM: no .pt — features only, no verdict (expected)"

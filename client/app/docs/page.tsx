@@ -15,7 +15,7 @@ import AppShell from "@/app/components/AppShell";
 import { PageHeader, Panel, PanelHeading, SectionRule } from "@/app/components/Primitives";
 import { API_BASE, API_ORIGIN, MAX_FILE_MB } from "@/app/lib/api-client";
 import { cn } from "@/app/lib/utils";
-import { RISK_BANDS, VERDICT, type CaseStatus } from "@/app/shared/schema";
+import { VERDICT, type CaseStatus } from "@/app/shared/schema";
 
 const ENDPOINTS = [
   { method: "GET", path: "/cases", note: "List cases. Supports page, page_size, media_type, status, q." },
@@ -32,7 +32,7 @@ const PIPELINE = [
   { id: "02", title: "Store", body: "The file is saved under a generated name and the case row is created as processing." },
   { id: "03", title: "De-multiplex", body: "Video is split into its audio track and a sampled set of keyframes rather than every frame." },
   { id: "04", title: "Analyse", body: "Each applicable engine runs off the request thread: visual, audio, noise-residual." },
-  { id: "05", title: "Fuse", body: "Scores are combined by confidence-weighted average into one trust score." },
+  { id: "05", title: "Fuse", body: "Videos with sound use a Gaussian ensemble fitted on synchronized audio and visual checkpoint scores." },
   { id: "06", title: "Settle", body: "The case status flips to its verdict and the console stops polling." },
 ];
 
@@ -76,11 +76,8 @@ export default function DocsPage() {
 
         <div className="border-t border-slate-800 bg-slate-950/60 px-5 py-4">
           <p className="text-xs leading-relaxed text-slate-500">
-            A case is <span className="text-emerald-400">authentic</span> at or below{" "}
-            <span className="tabular text-white">{RISK_BANDS.authentic}%</span> risk and{" "}
-            <span className="text-red-400">manipulated</span> at or above{" "}
-            <span className="tabular text-white">{RISK_BANDS.manipulated}%</span>. Between those it is
-            reported as inconclusive rather than pushed to the nearer edge.
+            For current model results, a risk index of 50% marks the fitted decision boundary.
+            A missing reading is shown separately. The index is not a calibrated probability.
           </p>
         </div>
       </Panel>
