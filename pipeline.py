@@ -17,7 +17,7 @@ from pathlib import Path
 from .demux import probe, MediaInfo
 from .registry import Registry
 from .preprocessors.windows import WindowPreprocessor
-from .fitted_heads import av_score
+from .fitted_heads import REPORTING_THRESHOLD, av_score, score_verdict
 from .storage import CacheStore, CacheRecord, media_key_from_file
 from .task_queue import InMemoryQueue, Task
 from .inferencers.base import InferenceResult
@@ -106,13 +106,13 @@ class Pipeline:
             if "features" in audio and "features" in video:
                 if audio["window_starts"] != video["window_starts"]:
                     raise ValueError("Audio and video timelines differ")
-                av_threshold = 0.5 if threshold is None else threshold
                 score, evidence = av_score({**audio["features"], **video["features"]})
+                verdict, label = score_verdict(score, threshold)
                 result.inferences["av"] = _ir_to_dict(InferenceResult(
-                    media_key, "av", score, "FAKE" if score >= av_threshold else "REAL", 1.0,
+                    media_key, "av", score, verdict, 1.0,
                     {**video["per_model"], **audio["per_model"]},
                     "The Gaussian ensemble compared the audio and visual checkpoint scores with originals and three types of edits.",
-                    {**evidence, "threshold": av_threshold, "window_starts": audio["window_starts"],
+                    {**evidence, "verdict_label": label, "threshold": REPORTING_THRESHOLD if threshold is None else threshold, "window_starts": audio["window_starts"],
                      "audio_score": audio["trust_score"], "video_score": video["trust_score"],
                      "artifact_map": video.get("artifact_map")}))
         return result

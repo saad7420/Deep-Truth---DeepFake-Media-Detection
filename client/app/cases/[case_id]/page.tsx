@@ -466,9 +466,11 @@ function EngineLog({ rows }: { rows: AnalysisResult[] }) {
                   <span
                     className={cn(
                       "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold",
-                      r.label === "SYNTHETIC"
+                      r.details?.verdict === "FAKE" || r.label === "SYNTHETIC"
                         ? "bg-red-500/10 text-red-400"
-                        : "bg-emerald-500/10 text-emerald-400",
+                        : r.details?.verdict === "REAL" || r.label === "AUTHENTIC"
+                          ? "bg-emerald-500/10 text-emerald-400"
+                          : "bg-amber-500/10 text-amber-400",
                     )}
                   >
                     {r.label}

@@ -111,7 +111,8 @@ def _engine_result_row(case_id: str, label: str, result: EngineResult) -> dict:
     # get stamped SYNTHETIC — a stub engine reporting nothing was being shown
     # to the operator as a positive detection.
     if result.confidence <= 0:
-        row_label = "INCONCLUSIVE"
+        row_label = "No usable score"
+        details["verdict_label"] = row_label
     elif result.evidence.get("verdict_label"):
         row_label = result.evidence["verdict_label"]
     elif result.fake_prob >= 0.5:

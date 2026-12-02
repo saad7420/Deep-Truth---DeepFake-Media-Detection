@@ -15,7 +15,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from .config import VIDEO_EXTS, AUDIO_EXTS, IMAGE_EXTS, LOG_DIR, DEFAULT_THRESHOLD
+from .config import VIDEO_EXTS, AUDIO_EXTS, IMAGE_EXTS, LOG_DIR
 from .pipeline import Pipeline, make_queue
 from .registry import Registry
 from .task_queue import Task, TaskStatus
@@ -49,7 +49,7 @@ def gather_inputs(path: Path) -> list[Path]:
 
 def build_pipeline(device: str | None, threshold: float | None = None) -> Pipeline:
     registry = Registry(
-        video_inferencer=VideoInferencer(device=device, threshold=DEFAULT_THRESHOLD if threshold is None else threshold),
+        video_inferencer=VideoInferencer(device=device, threshold=threshold),
         image_inferencer=ImageInferencer(device=device, threshold=threshold),
     )
     return Pipeline(registry=registry)
@@ -138,10 +138,10 @@ def print_summary(log, results):
             continue
         name = Path(r["media_info"]["path"]).name[:40]
         kind = r["media_info"].get("kind", "-")
-        ir = (r["inferences"].get("video")
+        ir = (r["inferences"].get("av") or r["inferences"].get("video")
               or next(iter(r["inferences"].values()), None))
         if ir:
-            log.info(f"{name:<42s} {kind:<6s} {ir['verdict']:<8s} "
+            log.info(f"{name:<42s} {kind:<6s} {ir.get('verdict_label', ir['verdict']):<8s} "
                      f"{ir['trust_score']:>7.3f} {ir['confidence']:>6.3f}")
         else:
             log.info(f"{name:<42s} {kind:<6s} {'-':<8s} {'-':>7s} {'-':>6s}")

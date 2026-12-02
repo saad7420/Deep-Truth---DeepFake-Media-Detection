@@ -170,9 +170,9 @@ export default function ReportPage() {
               <h1 className="font-display text-2xl font-bold text-white print:text-slate-900">
                 {c.title}
               </h1>
-              <p className={cn("mt-1 font-display text-lg font-bold", meta.text)}>{summary?.evidence.verdict_label ?? meta.label}</p>
+              <p className={cn("mt-1 font-display text-lg font-bold", meta.text)}>{summary?.isNeutral ? "No usable score" : summary?.evidence.verdict_label ?? meta.label}</p>
               <p className="mt-1.5 max-w-md text-sm text-slate-400 print:text-slate-600">
-                {summary?.evidence.verdict_label ? "Image ensemble score band" : meta.summary}
+                {summary?.isNeutral ? "The analysis could not produce a reading." : summary?.evidence.verdict_label ? "Ensemble score band" : meta.summary}
               </p>
               <p className="mt-2 font-mono text-xs text-slate-500">
                 {engineNameFor(c.mediaType)}
@@ -185,8 +185,7 @@ export default function ReportPage() {
                 Fused risk score
               </p>
               <p className={cn("tabular text-5xl font-bold leading-none", tone.text)}>
-                {summary?.evidence.verdict_label ? c.riskScore : c.riskScore.toFixed(1)}
-                <span className="text-2xl text-slate-600">%</span>
+                {summary?.isNeutral ? "—" : <>{summary?.evidence.verdict_label ? c.riskScore : c.riskScore.toFixed(1)}<span className="text-2xl text-slate-600">%</span></>}
               </p>
             </div>
           </div>
@@ -232,7 +231,7 @@ export default function ReportPage() {
                   <tr className="border-b border-slate-800 font-mono text-[10px] uppercase tracking-wider text-slate-500 print:border-slate-300">
                     <th scope="col" className="py-2 font-medium">Engine</th>
                     <th scope="col" className="py-2 font-medium">Finding</th>
-                    <th scope="col" className="py-2 text-right font-medium">Fake probability</th>
+                    <th scope="col" className="py-2 text-right font-medium">Model score</th>
                     <th scope="col" className="py-2 text-right font-medium">Engine confidence</th>
                   </tr>
                 </thead>
@@ -245,9 +244,9 @@ export default function ReportPage() {
                       <span
                         className={cn(
                           "font-mono text-xs font-semibold",
-                          summary.label === "SYNTHETIC"
+                          summary.evidence.verdict === "FAKE" || summary.label === "SYNTHETIC"
                             ? "text-red-400"
-                            : summary.label === "AUTHENTIC"
+                            : summary.evidence.verdict === "REAL" || summary.label === "AUTHENTIC"
                               ? "text-emerald-400"
                               : "text-amber-400",
                         )}

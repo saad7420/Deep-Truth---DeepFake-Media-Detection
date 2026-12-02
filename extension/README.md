@@ -47,7 +47,7 @@ unpacked** → select the `extension/` directory (the parent of `source/`).
    Truth` badge in its top-left corner.
 4. Click it. The badge tracks the case: *Uploading* → *Analysing* → the
    verdict, coloured to match the console (green authentic, red manipulated,
-   amber inconclusive).
+   amber for cases needing review).
 5. Recent scans collect in the popup, each linking to its full case in the
    console.
 

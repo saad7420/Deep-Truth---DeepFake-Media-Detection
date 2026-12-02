@@ -22,7 +22,7 @@ const VERDICT: Record<CaseStatus, { label: string; cls: string }> = {
   processing: { label: 'Analysing', cls: 'v-processing' },
   authentic: { label: 'Authentic', cls: 'v-authentic' },
   manipulated: { label: 'Manipulated', cls: 'v-manipulated' },
-  inconclusive: { label: 'Inconclusive', cls: 'v-inconclusive' },
+  inconclusive: { label: 'Review needed', cls: 'v-inconclusive' },
   failed: { label: 'Failed', cls: 'v-failed' },
 };
 

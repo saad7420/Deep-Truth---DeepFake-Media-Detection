@@ -152,7 +152,7 @@ export function ResultBarChart({
               Verdict
             </p>
             <p className={cn("font-display text-xl font-black tracking-tight", meta.text)}>
-              {summary?.evidence.verdict_label ?? meta.label}
+              {neutral ? "No usable score" : summary?.evidence.verdict_label ?? meta.label}
             </p>
           </div>
           <div className="text-right">

@@ -76,8 +76,10 @@ export default function DocsPage() {
 
         <div className="border-t border-slate-800 bg-slate-950/60 px-5 py-4">
           <p className="text-xs leading-relaxed text-slate-500">
-            For current model results, a risk index of 50% marks the fitted decision boundary.
-            A missing reading is shown separately. The index is not a calibrated probability.
+            All media use the same score bands. Below 50% reads “Likely authentic.” From 50% to below 60%
+            reads “Weak evidence of manipulation.” From 60% to below 75% reads “Likely manipulated.”
+            At 75% and above, the result reads “Highly likely manipulated.” “No usable score” means
+            the analysis could not produce a reading. These percentages are model scores.
           </p>
         </div>
       </Panel>

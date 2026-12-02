@@ -112,8 +112,8 @@ def normalise_url(raw: str) -> str | None:
 
 
 def _result_key(media_type: str, sha: str) -> str:
-    # Retire image results from the previous binary decision policy.
-    family = "image-bands-v1" if media_type == "image" else media_type
+    # Each modality now reports four bands. Binary-policy results have separate keys.
+    family = f"{media_type}-bands-v1"
     return key("cache", "res", CACHE_VERSION, family, sha)
 
 

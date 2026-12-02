@@ -6,7 +6,7 @@ import numpy as np
 from scipy.special import expit
 
 from .base import InferenceResult, Inferencer
-from ..fitted_heads import AUDIO, clip_features, modality_score
+from ..fitted_heads import AUDIO, REPORTING_THRESHOLD, clip_features, modality_score, score_verdict
 
 CONFIG = Path(__file__).resolve().parents[1] / "checkpoints" / "audios_checkpoints"
 
@@ -50,9 +50,10 @@ class AudioBankInferencer(Inferencer):
         starts = preprocessed["starts"]
         features = clip_features(margins, AUDIO, len(starts))
         score, evidence = modality_score("audio", features)
-        threshold = float(opts.get("threshold", .5))
-        return InferenceResult(media_key, "audio", score, "FAKE" if score>=threshold else "REAL", 1.0,
+        threshold = opts.get("threshold")
+        verdict, label = score_verdict(score, threshold)
+        return InferenceResult(media_key, "audio", score, verdict, 1.0,
             {name: float(expit(max(m))) for name,m in margins.items()},
             "Four WavLM-Large checkpoints scored synchronized four-second, 16 kHz mono windows.",
             {**evidence, "features": features, "window_starts": starts, "sample_rate": 16000,
-             "threshold": threshold})
+             "verdict_label": label, "threshold": REPORTING_THRESHOLD if threshold is None else threshold})

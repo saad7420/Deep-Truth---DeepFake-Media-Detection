@@ -334,8 +334,8 @@ export const VERDICT: Record<CaseStatus, VerdictMeta> = {
     hex: "#f87171",
   },
   inconclusive: {
-    label: "Inconclusive",
-    summary: "Signals disagree or fall in the uncertain band. Manual review advised.",
+    label: "Review needed",
+    summary: "Review the score and evidence before drawing a conclusion.",
     text: "text-amber-400",
     bg: "bg-amber-500/10",
     border: "border-amber-500/20",

@@ -76,7 +76,7 @@ export default function DashboardPage() {
         <Kpi label="Cases analysed" value={v(stats?.totalCases)} hint={`${mix.image} image · ${mix.audio} audio · ${mix.video} video`} bar="bg-cyan-400" href="/cases" />
         <Kpi label="Manipulated" value={v(stats?.manipulated)} hint={pct(stats?.manipulated)} bar="bg-red-400" tone="text-red-400" href="/cases?status=manipulated" />
         <Kpi label="Authentic" value={v(stats?.authentic)} hint={pct(stats?.authentic)} bar="bg-emerald-400" tone="text-emerald-400" href="/cases?status=authentic" />
-        <Kpi label="Inconclusive" value={v(stats?.inconclusive)} hint={total ? `${pct(stats?.inconclusive)} · models disagreed` : "No cases yet"} bar="bg-amber-400" tone="text-amber-400" href="/cases?status=inconclusive" />
+        <Kpi label="Review needed" value={v(stats?.inconclusive)} hint={total ? `${pct(stats?.inconclusive)} · need review` : "No cases yet"} bar="bg-amber-400" tone="text-amber-400" href="/cases?status=inconclusive" />
       </div>
 
       {/* ── Distribution + risk/mix ───────────────────────────────────────── */}
@@ -93,7 +93,7 @@ export default function DashboardPage() {
             segments={[
               { label: "Manipulated", value: stats?.manipulated ?? 0, color: "bg-red-400" },
               { label: "Authentic", value: stats?.authentic ?? 0, color: "bg-emerald-400" },
-              { label: "Inconclusive", value: stats?.inconclusive ?? 0, color: "bg-amber-400" },
+              { label: "Review needed", value: stats?.inconclusive ?? 0, color: "bg-amber-400" },
               { label: "Failed", value: stats?.failed ?? 0, color: "bg-slate-500" },
               { label: "Processing", value: stats?.processing ?? 0, color: "bg-sky-400" },
             ]}

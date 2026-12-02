@@ -20,10 +20,10 @@ from . import artifact_map
 from .base import Inferencer, InferenceResult
 from ..config import (
     CHECKPOINT_DIR, FACE_CHECKPOINT_NAMES, FULL_FRAME_CHECKPOINT_NAMES,
-    USE_FP16, DEFAULT_THRESHOLD,
+    USE_FP16,
     ARTIFACT_MAPS_ENABLED, ARTIFACT_MAP_MIN_SCORE,
 )
-from ..fitted_heads import VIDEO, clip_features, modality_score
+from ..fitted_heads import VIDEO, REPORTING_THRESHOLD, clip_features, modality_score, score_verdict
 from scipy.special import expit
 from .. import train_bridge
 
@@ -65,7 +65,7 @@ class VideoInferencer(Inferencer):
 
     def __init__(self, checkpoint_dir: Path | None = None,
                  device: str | None = None,
-                 threshold: float = DEFAULT_THRESHOLD,
+                 threshold: float | None = None,
                  keep_models_loaded: bool = False):
         self.checkpoint_dir = Path(checkpoint_dir) if checkpoint_dir else CHECKPOINT_DIR
         self._explicit_device = device
@@ -172,14 +172,15 @@ class VideoInferencer(Inferencer):
             del model
         features = clip_features(margins, VIDEO, len(starts))
         score, evidence = modality_score("video", features)
-        threshold = float(opts.get("threshold", self.threshold))
+        threshold = opts.get("threshold", self.threshold)
+        verdict, label = score_verdict(score, threshold)
         anchor = preprocessed.get("full_frames_path")
         overlay = self._write_artifact_map(preprocessed, cubes, per_model,
                     {b:v[0] for b,v in frames.items()}) if anchor else None
-        return InferenceResult(media_key, "video", score, "FAKE" if score>=threshold else "REAL",
+        return InferenceResult(media_key, "video", score, verdict,
             1.0, per_model, "Six ViViT checkpoints scored the sampled video windows.",
             {**evidence, "features": features, "window_starts": starts,
-             "artifact_map": overlay, "threshold": threshold})
+             "artifact_map": overlay, "verdict_label": label, "threshold": REPORTING_THRESHOLD if threshold is None else threshold})
 
     def _to_pixel_values(self, frames):
         import torch

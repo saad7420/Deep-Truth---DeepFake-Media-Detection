@@ -111,9 +111,9 @@ function broadcast(record: ScanRecord): void {
   });
 }
 
-function imageLabel(rows: { model_name: string; label: string }[] | undefined, mediaType: string) {
-  if (mediaType !== 'image') return undefined;
-  const label = rows?.find(r => r.model_name === 'Image Ensemble (fused)')?.label;
+function ensembleLabel(rows: { model_name: string; label: string }[] | undefined) {
+  const label = rows?.find(r => r.model_name.endsWith(' Ensemble (fused)'))?.label;
+  if (label === 'INCONCLUSIVE') return 'No usable score';
   return label && label !== label.toUpperCase() ? label : undefined;
 }
 
@@ -124,7 +124,7 @@ function recordFromCase(c: CaseResponse, base: ScanRecord): ScanRecord {
     status: c.status,
     riskScore: c.status === 'processing' ? undefined : c.riskScore,
     explanation: explain(c),
-    verdictLabel: imageLabel(c.analysisResults, c.mediaType),
+    verdictLabel: ensembleLabel(c.analysisResults),
     experimental: isExperimental(c),
     timestamp: Date.now(),
   };
@@ -241,7 +241,7 @@ async function startAnalysis(payload: StartAnalysisPayload): Promise<StartAnalys
         status: cached.status,
         riskScore: cached.riskScore,
         fromCache: true,
-        verdictLabel: imageLabel(cached.analysisResults, mediaType),
+        verdictLabel: ensembleLabel(cached.analysisResults),
         timestamp: Date.now(),
       };
       await upsertRecord(record);

@@ -101,7 +101,7 @@ async def _fetch_analysis(db: aiosqlite.Connection, case_db_id: str) -> list[dic
             "case_id": r["case_id"],
             "model_name": r["model_name"],
             "confidence": r["confidence"],
-            "label": r["label"],
+            "label": "No usable score" if r["label"] == "INCONCLUSIVE" else r["label"],
             "details": json.loads(r["details"]) if r["details"] else None,
             "created_at": r["created_at"],
         }

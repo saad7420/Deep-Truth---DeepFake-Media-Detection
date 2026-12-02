@@ -38,9 +38,8 @@ deeptruth_pipeline/            the Python package AND the project root
 | Image | XGBoost image ensemble | 8 ViT adapters with face-aware inputs | real |
 | Audio | WavLM ensemble | 4 full checkpoints and a fitted audio head | real |
 
-Image verdicts use the reported ensemble score. Below 50% reads **Likely authentic**.
-From 50% to below 60% reads **Weak evidence of manipulation** and the case is
-inconclusive. From 60% to below 75% reads **Likely manipulated**, and 75% or
+Image, audio, silent video and combined audio-video verdicts use the reported ensemble score. Below 50% reads **Likely authentic**.
+From 50% to below 60% reads **Weak evidence of manipulation**. From 60% to below 75% reads **Likely manipulated**, and 75% or
 higher reads **Highly likely manipulated**. The percentages are model scores.
 These operating bands were chosen for reporting.
 
@@ -119,7 +118,7 @@ Three pages: verdict and rationale, the evidence image and its artifact map,
 the full per-checkpoint breakdown, then chain of custody (including the content
 SHA-256 and which worker ran it) and the technical parameters. It ends with the
 limitations — that *authentic* means no evidence was found rather than proof
-none exists, that *inconclusive* is not a finding either way, and that heavy
+none exists, that weak evidence falls below the flagging threshold, and that heavy
 recompression degrades detection. A forensic document that overstates its own
 certainty is worse than no document.
 
@@ -164,7 +163,7 @@ P(fake) drops more than occluding a random 10%:
 | No measurable effect either way | 6 |
 | Worse than random | 1 (`ffpp_facecrop` on one image) |
 
-Nearly all the inconclusive cases are on an image every checkpoint scored above
+Nearly all the cases with no measurable effect are on an image every checkpoint scored above
 0.95, where occluding *anything* barely moves the score — the evidence is
 global texture, not a local edit. That is a real property of the input, not a
 defect in the map, and it is why the UI reads `localised` before choosing its
@@ -299,8 +298,7 @@ sent*, which is a string they chose. Uploads are now also matched against the
 container signatures of the formats the pipeline supports, and a mismatch is
 refused at the gateway. This is not about code execution — nothing here runs
 the file — it is that undecodable content otherwise reaches a worker, occupies
-a slot for a model load, and returns "inconclusive", which reads like a
-considered verdict rather than "this was never an image". 40 KB of `urandom`
+a slot for a model load, and produces no usable score. 40 KB of `urandom`
 declared as `image/jpeg` produced exactly that before the check existed.
 
 Cross-modality mistakes get a specific message (*"this is an MP4 video, but it
@@ -451,5 +449,5 @@ The engines share the preprocessing cache under `DEEPTRUTH_CACHE`. Model executi
   `inferencers/image.py` drops it from the ensemble instead of trusting it.
 - **`confidence == 0.0` means "ignore me"** across every engine. The analyser
   never lets a zero-confidence result produce an authentic/manipulated verdict
-  — it reports `inconclusive`.
+  — it reports **No usable score**.
 - **Audio weights** are installed from the trained Hugging Face bucket. See [audio setup](AUDIO-SETUP.md).

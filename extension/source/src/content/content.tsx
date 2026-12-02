@@ -50,7 +50,7 @@ const PALETTE: Record<string, { fg: string; bg: string; border: string; text: st
   processing: { fg: '#fff', bg: 'rgba(79,70,229,0.94)', border: '#818cf8', text: 'Analysing' },
   authentic: { fg: '#fff', bg: 'rgba(4,120,87,0.94)', border: '#34d399', text: 'Authentic' },
   manipulated: { fg: '#fff', bg: 'rgba(185,28,28,0.94)', border: '#f87171', text: 'Manipulated' },
-  inconclusive: { fg: '#fff', bg: 'rgba(180,83,9,0.94)', border: '#fbbf24', text: 'Inconclusive' },
+  inconclusive: { fg: '#fff', bg: 'rgba(180,83,9,0.94)', border: '#fbbf24', text: 'Review needed' },
   failed: { fg: '#e6eaf2', bg: 'rgba(46,56,76,0.94)', border: '#8190a8', text: 'Failed' },
 };
 

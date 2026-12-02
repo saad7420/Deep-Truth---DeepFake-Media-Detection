@@ -26,7 +26,7 @@ const STATUS_FILTERS: { value: CaseStatus | "all"; label: string }[] = [
   { value: "all", label: "All" },
   { value: "authentic", label: "Authentic" },
   { value: "manipulated", label: "Manipulated" },
-  { value: "inconclusive", label: "Inconclusive" },
+  { value: "inconclusive", label: "Review needed" },
   { value: "processing", label: "Analysing" },
   { value: "failed", label: "Failed" },
 ];

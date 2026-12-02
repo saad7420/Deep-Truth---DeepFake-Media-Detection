@@ -72,9 +72,7 @@ VERDICT_MEANING = {
                  "by the models that ran. This is not proof of authenticity.",
     "manipulated": "The ensemble found evidence consistent with synthetic "
                    "generation or manipulation.",
-    "inconclusive": "The analysis did not produce a usable signal. This is not "
-                    "a finding of authenticity — it means the question was not "
-                    "answered.",
+    "inconclusive": "Review the analysis details before drawing a conclusion.",
     "processing": "Analysis had not finished when this report was generated.",
     "failed": "Analysis did not complete. No conclusion can be drawn.",
 }
@@ -195,16 +193,20 @@ def _verdict_block(case: dict, summary: dict | None, st: dict, width: float) -> 
     evidence = summary or {}
     inferred = {"REAL": "authentic", "FAKE": "manipulated", "UNKNOWN": "inconclusive"}
     band = evidence.get("verdict_label") if inferred.get(evidence.get("verdict")) == status else None
-    score_text = f"{risk:.2f}" if band else f"{risk:.1f}"
+    heading = band or ("Review needed" if status == "inconclusive" else status.upper())
+    missing_score = status == "inconclusive" and conf == 0
+    if missing_score:
+        heading = "No usable score"
+    score_text = f"{risk:.2f}%" if band else f"{risk:.1f}%"
     left = [
-        Paragraph(f'<font color="{colour.hexval()}"><b>{_esc(band or status.upper())}</b></font>',
+        Paragraph(f'<font color="{colour.hexval()}"><b>{_esc(heading)}</b></font>',
                   ParagraphStyle("v", parent=st["title"], fontSize=20, leading=23)),
         Spacer(1, 2),
-        Paragraph("Image ensemble score band" if band else VERDICT_MEANING.get(status, ""), st["small"]),
+        Paragraph("Ensemble score band" if band else VERDICT_MEANING.get(status, ""), st["small"]),
     ]
     right = [
         Paragraph("SYNTHETIC LIKELIHOOD", st["small"]),
-        Paragraph(f"<b>{score_text}%</b>",
+        Paragraph("<b>—</b>" if missing_score else f"<b>{score_text}</b>",
                   ParagraphStyle("r", parent=st["title"], fontSize=20, leading=23)),
         Paragraph(
             "Engine confidence "
@@ -471,8 +473,8 @@ def build_report(case: dict, results: list[dict], job: dict | None = None) -> by
         "artefacts and reduce accuracy.",
         "An <b>authentic</b> result means no evidence of manipulation was found "
         "by the models that ran. It is not proof that none exists.",
-        "An <b>inconclusive</b> result means the question was not answered, and "
-        "must not be read as either finding.",
+        "Weak evidence of manipulation means the score falls below the 60% flagging threshold. "
+        "No usable score means the analysis could not produce a reading.",
         "Models are fine-tuned on specific corpora and are less reliable on "
         "material unlike their training data.",
         "This report records an automated analysis. It is a technical finding, "

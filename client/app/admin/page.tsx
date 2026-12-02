@@ -243,7 +243,10 @@ export default function AdminPage() {
             hint="Where a fused score becomes a verdict"
           />
           <div className="p-5">
-            <MetaRow label="Decision boundary on the displayed risk index" value="50%" />
+            <MetaRow label="Likely authentic" value="Below 50%" />
+            <MetaRow label="Weak evidence of manipulation" value="50% to below 60%" />
+            <MetaRow label="Likely manipulated" value="60% to below 75%" />
+            <MetaRow label="Highly likely manipulated" value="75% and above" />
             <MetaRow label="Video with sound" value="Fitted Gaussian ensemble" />
             <MetaRow label="Silent video or standalone audio" value="Modality-specific linear head" />
             <MetaRow label="Image" value="XGBoost" />

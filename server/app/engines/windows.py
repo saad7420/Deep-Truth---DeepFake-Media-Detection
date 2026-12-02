@@ -19,7 +19,7 @@ class WindowEngine(Engine):
             if ir is None:
                 return neutral_result(self.modality, "; ".join(run.warnings) or f"Missing {expected} ensemble")
             evidence = {k:ir[k] for k in ("window_starts","threshold","decision_score","decision_cutoff",
-                                          "audio_score","video_score","sample_rate","rationale") if k in ir}
+                                          "audio_score","video_score","sample_rate","rationale","verdict_label") if k in ir}
             evidence.update(per_checkpoint=ir["per_model"], policy=expected, verdict=ir["verdict"],
                             artifact_map=publish(ir.get("artifact_map")))
             version = {"av":"av-gaussian-v1","audio":"wavlm-four-checkpoint-v1","video":"vivit-six-checkpoint-v1"}
