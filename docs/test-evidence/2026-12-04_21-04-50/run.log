@@ -1,0 +1,514 @@
+﻿DEEP TRUTH - AUTOMATED TEST EVIDENCE
+Started   : 2026-12-04 21:04:50 +05:00
+OS        : Microsoft Windows 10 Pro
+PowerShell: 5.1.19041.7844
+Python    : Python 3.10.11
+Node.js   : v22.20.0
+FFmpeg    : ffmpeg version 8.1.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers
+Git commit: dad646f
+Git state : 42 changed/untracked path(s)
+Evidence  : S:\Deep Truth\Deep-Truth---DeepFake-Media-Detection\docs\test-evidence\2026-12-04_21-04-50
+
+==============================================================================
+STEP: Backend + pipeline regression suite (pytest)
+DIR : S:\Deep Truth\Deep-Truth---DeepFake-Media-Detection
+==============================================================================
+============================= test session starts =============================
+platform win32 -- Python 3.10.11, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\Engineer\AppData\Local\Programs\Python\Python310\python.exe
+rootdir: S:\Deep Truth\Deep-Truth---DeepFake-Media-Detection\tests
+configfile: pytest.ini
+plugins: anyio-4.12.1, langsmith-0.9.7, cov-5.0.0
+collecting ... collected 94 items
+
+tests\test_api_security.py::test_valid_jpeg_is_accepted_and_queued PASSED [  1%]
+tests\test_api_security.py::test_zip_renamed_to_jpg_is_rejected PASSED   [  2%]
+tests\test_api_security.py::test_video_submitted_as_image_names_the_real_type PASSED [  3%]
+tests\test_api_security.py::test_bug2_stored_extension_comes_from_bytes_not_filename PASSED [  4%]
+tests\test_api_security.py::test_bug2_evidence_is_served_with_protective_headers PASSED [  5%]
+tests\test_api_security.py::test_nosniff_on_api_responses PASSED         [  6%]
+tests\test_api_security.py::test_oversized_upload_is_refused_with_413 PASSED [  7%]
+tests\test_api_security.py::test_wrong_declared_content_type_is_refused PASSED [  8%]
+tests\test_api_security.py::test_unknown_media_type_is_refused PASSED    [  9%]
+tests\test_api_security.py::test_file_and_url_together_are_refused PASSED [ 10%]
+tests\test_api_security.py::test_title_longer_than_200_is_refused PASSED [ 11%]
+tests\test_api_security.py::test_ssrf_loopback_private_and_metadata_addresses_are_refused PASSED [ 12%]
+tests\test_api_security.py::test_ssrf_non_http_schemes_are_refused PASSED [ 13%]
+tests\test_data_integrity.py::test_bug1_delete_cascades_to_analysis_results PASSED [ 14%]
+tests\test_data_integrity.py::test_bug1_orphans_from_older_versions_are_purged PASSED [ 15%]
+tests\test_data_integrity.py::test_bug7_average_risk_ignores_processing_and_failed PASSED [ 17%]
+tests\test_data_integrity.py::test_bug6_client_source_url_is_not_indexed PASSED [ 18%]
+tests\test_data_integrity.py::test_bug6_worker_indexes_only_server_fetched_urls PASSED [ 19%]
+tests\test_data_integrity.py::test_verdict_can_still_be_overridden_through_patch_known_limitation PASSED [ 20%]
+tests\test_original_suites.py::test_extract_features_matches_vector PASSED [ 21%]
+tests\test_original_suites.py::test_feature_vector_is_deterministic_and_ordered PASSED [ 22%]
+tests\test_original_suites.py::test_filters_are_zero_mean PASSED         [ 23%]
+tests\test_original_suites.py::test_filters_discriminate_noise PASSED    [ 24%]
+tests\test_original_suites.py::test_patch_pooling_beats_global_pooling_on_realistic_splice PASSED [ 25%]
+tests\test_original_suites.py::test_real_vs_synthetic_edge_case PASSED   [ 26%]
+tests\test_original_suites.py::test_to_grayscale_shape_and_range PASSED  [ 27%]
+tests\test_original_suites.py::ReleasedHeadsTest::test_ensemble_reporting_bands 
+tests\test_original_suites.py::ReleasedHeadsTest::test_ensemble_reporting_bands PASSED [ 28%]
+tests\test_original_suites.py::ReleasedHeadsTest::test_image_with_and_without_crop PASSED [ 29%]
+tests\test_original_suites.py::ReleasedHeadsTest::test_window_heads PASSED [ 30%]
+tests\test_pipeline_windows.py::test_bug3_short_soundtrack_no_longer_truncates_the_video PASSED [ 31%]
+tests\test_pipeline_windows.py::test_matching_durations_share_one_timeline PASSED [ 32%]
+tests\test_pipeline_windows.py::test_silent_video_still_produces_video_windows PASSED [ 34%]
+tests\test_pipeline_windows.py::test_bug4_undecodable_audio_does_not_sink_the_video PASSED [ 35%]
+tests\test_pipeline_windows.py::test_audio_only_request_still_fails_loudly PASSED [ 36%]
+tests\test_pipeline_windows.py::test_pipeline_skips_av_fusion_instead_of_crashing_on_mismatch PASSED [ 37%]
+tests\test_pipeline_windows.py::test_window_engine_falls_back_to_video_only PASSED [ 38%]
+tests\test_report_tables.py::test_ut1_validate_signature[1-\xff\xd8\xff\xe0\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00-image-True-None] PASSED [ 39%]
+tests\test_report_tables.py::test_ut1_validate_signature[2-PK\x03\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00-image-False-do not match any supported media format] PASSED [ 40%]
+tests\test_report_tables.py::test_ut1_validate_signature[3-\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00-image-False-MP4] PASSED [ 41%]
+tests\test_report_tables.py::test_ut1_validate_signature[4--image-False-do not match any supported media format] PASSED [ 42%]
+tests\test_report_tables.py::test_ut2_cache_keys PASSED                  [ 43%]
+tests\test_report_tables.py::test_ut3_validate_url[1-ftp://example.com/a.mp4-False] PASSED [ 44%]
+tests\test_report_tables.py::test_ut3_validate_url[2-http://127.0.0.1:6379/-False] PASSED [ 45%]
+tests\test_report_tables.py::test_ut3_validate_url[3-http://169.254.169.254/latest/meta-data-False] PASSED [ 46%]
+tests\test_report_tables.py::test_ut3_validate_url[4-http://10.0.0.5/a.jpg-False] PASSED [ 47%]
+tests\test_report_tables.py::test_ut3_validate_url[5-http://8.8.8.8/a.jpg-True] PASSED [ 48%]
+tests\test_report_tables.py::test_ut4_status_bands[1-0.7-manipulated] PASSED [ 50%]
+tests\test_report_tables.py::test_ut4_status_bands[2-0.6-manipulated] PASSED [ 51%]
+tests\test_report_tables.py::test_ut4_status_bands[3-0.55-inconclusive] PASSED [ 52%]
+tests\test_report_tables.py::test_ut4_status_bands[4-0.5-inconclusive] PASSED [ 53%]
+tests\test_report_tables.py::test_ut4_status_bands[5-0.4999-authentic] PASSED [ 54%]
+tests\test_report_tables.py::test_ut4_status_bands[6-0.1-authentic] PASSED [ 55%]
+tests\test_report_tables.py::test_ut4_validate_file PASSED               [ 56%]
+tests\test_report_tables.py::test_ut5_image_head_orders_real_below_fake PASSED [ 57%]
+tests\test_report_tables.py::test_ut5_image_head_ignores_facecrop_without_a_face PASSED [ 58%]
+tests\test_report_tables.py::test_ut5_image_head_rejects_non_finite_margins PASSED [ 59%]
+tests\test_report_tables.py::test_ut5_video_head_orders_real_below_fake PASSED [ 60%]
+tests\test_report_tables.py::test_ut5_av_head_returns_a_bounded_score PASSED [ 61%]
+tests\test_report_tables.py::test_ut5_audio_head_is_relative_to_each_checkpoint_known_limitation PASSED [ 62%]
+tests\test_report_tables.py::test_ut6_backoff_bounds PASSED              [ 63%]
+tests\test_report_tables.py::test_ut6_has_signal[5-0.0-False] PASSED     [ 64%]
+tests\test_report_tables.py::test_ut6_has_signal[6-0.8-True] PASSED      [ 65%]
+tests\test_report_tables.py::test_ut6_missing_evidence_is_a_permanent_failure PASSED [ 67%]
+tests\test_report_tables.py::test_ft2_case_lifecycle PASSED              [ 68%]
+tests\test_report_tables.py::test_ft3_upload_rate_limit PASSED           [ 69%]
+tests\test_report_tables.py::test_it1_repeat_upload_is_answered_from_cache PASSED [ 70%]
+tests\test_report_tables.py::test_it1_url_lookup_ignores_tracking_parameters PASSED [ 71%]
+tests\test_report_tables.py::test_it2_queue_and_health PASSED            [ 72%]
+tests\test_verdicts.py::test_bug5_console_bands_match_the_server PASSED  [ 73%]
+tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.0] PASSED [ 74%]
+tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.3] PASSED [ 75%]
+tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.4999] PASSED [ 76%]
+tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.5] PASSED [ 77%]
+tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.55] PASSED [ 78%]
+tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.5999] PASSED [ 79%]
+tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.6] PASSED [ 80%]
+tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.62] PASSED [ 81%]
+tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.75] PASSED [ 82%]
+tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[1.0] PASSED [ 84%]
+tests\test_verdicts.py::test_score_verdict_labels PASSED                 [ 85%]
+tests\test_verdicts.py::test_decision_is_centred_on_the_trained_cutoff PASSED [ 86%]
+tests\test_verdicts.py::test_clip_features_reject_bad_window_counts PASSED [ 87%]
+tests\test_verdicts.py::test_agreement_replaces_the_fixed_100_percent_confidence PASSED [ 88%]
+tests\test_verdicts.py::test_no_agreement_for_a_neutral_result PASSED    [ 89%]
+tests\test_verdicts.py::test_pdf_shows_agreement_not_engine_confidence PASSED [ 90%]
+tests\test_verdicts.py::test_pdf_report_renders_for_a_finished_case PASSED [ 91%]
+tests\test_verdicts.py::test_pdf_refused_while_processing PASSED         [ 92%]
+tests\test_worker.py::test_store_success_on_deleted_case_writes_nothing_and_does_not_raise PASSED [ 93%]
+tests\test_worker.py::test_job_for_deleted_case_fails_fast_without_inference PASSED [ 94%]
+tests\test_worker.py::test_url_retry_reuses_the_already_downloaded_file PASSED [ 95%]
+tests\test_worker.py::test_required_checkpoint_lists_match_the_fitted_heads PASSED [ 96%]
+tests\test_worker.py::test_missing_checkpoint_is_named_instead_of_keyerror PASSED [ 97%]
+tests\test_worker.py::test_installed_checkpoints_are_complete PASSED     [ 98%]
+tests\test_worker.py::test_retry_backoff_is_bounded PASSED               [100%]
+
+=================================== PASSES ====================================
+___________________ test_valid_jpeg_is_accepted_and_queued ____________________
+---------------------------- Captured stdout setup ----------------------------
+[DB] Initialised at C:\Users\Engineer\AppData\Local\Temp\deeptruth-tests-p8vhcjne\test.db
+_________________ test_bug6_client_source_url_is_not_indexed __________________
+---------------------------- Captured stdout call -----------------------------
+[Cache HIT] case=3cccab8a-35cc-41e1-8bb0-a31fbe85c853 status=manipulated (originally computed for x)
+_____ test_verdict_can_still_be_overridden_through_patch_known_limitation _____
+---------------------------- Captured stdout call -----------------------------
+[Cache HIT] case=3e651e80-4c19-488d-98c6-0e91357d0e2f status=manipulated (originally computed for x)
+____________________ test_extract_features_matches_vector _____________________
+---------------------------- Captured stdout call -----------------------------
+  dict/vector consistency: all 15 values match  PASS
+______________ test_feature_vector_is_deterministic_and_ordered _______________
+---------------------------- Captured stdout call -----------------------------
+  feature vector: 15-dim, deterministic, names aligned  PASS
+_________________________ test_filters_are_zero_mean __________________________
+---------------------------- Captured stdout call -----------------------------
+  zero-mean check: max response on constant input = 1.34e-05  PASS
+_______________________ test_filters_discriminate_noise _______________________
+---------------------------- Captured stdout call -----------------------------
+  discrimination check: noisy/smooth residual energy ratio = 10,656,122x  PASS
+_________ test_patch_pooling_beats_global_pooling_on_realistic_splice _________
+---------------------------- Captured stdout call -----------------------------
+  global pooling (kv_std):          Cohen's d = 0.03
+  patch pooling (kv_std_poutlier):   Cohen's d = 2.36
+  PASS — patch pooling is 89.5x more separable
+______________________ test_real_vs_synthetic_edge_case _______________________
+---------------------------- Captured stdout call -----------------------------
+  splice-edge check: natural=0.000  spliced=2.696  (1139905.0x)  PASS
+______________________ test_to_grayscale_shape_and_range ______________________
+---------------------------- Captured stdout call -----------------------------
+  to_grayscale: shape=(32, 32) dtype=float32 range=[7.2, 244.3]  PASS
+_______________ ReleasedHeadsTest.test_ensemble_reporting_bands _______________
+---------------------------- Captured stdout call -----------------------------
+SUBPASSED(score=0.4999) [ 28%]
+
+tests\test_original_suites.py::ReleasedHeadsTest::test_ensemble_reporting_bands SUBPASSED(score=0.5) [ 28%]
+
+tests\test_original_suites.py::ReleasedHeadsTest::test_ensemble_reporting_bands SUBPASSED(score=0.5999) [ 28%]
+
+tests\test_original_suites.py::ReleasedHeadsTest::test_ensemble_reporting_bands SUBPASSED(score=0.6) [ 28%]
+
+tests\test_original_suites.py::ReleasedHeadsTest::test_ensemble_reporting_bands SUBPASSED(score=0.7499) [ 28%]
+
+tests\test_original_suites.py::ReleasedHeadsTest::test_ensemble_reporting_bands SUBPASSED(score=0.75) [ 28%]
+_____________ test_bug4_undecodable_audio_does_not_sink_the_video _____________
+---------------------------- Captured stderr call -----------------------------
+Stream map '' matches no streams.
+
+To ignore this, add a trailing '?' to the map.
+
+Failed to set value '0:a:0' for option 'map': Invalid argument
+
+Error parsing options for output file C:\Users\Engineer\AppData\Local\Temp\tmpdly1y0hs\mono.f32.
+
+Error opening output files: Invalid argument
+
+_________________ test_audio_only_request_still_fails_loudly __________________
+---------------------------- Captured stderr call -----------------------------
+Stream map '' matches no streams.
+
+To ignore this, add a trailing '?' to the map.
+
+Failed to set value '0:a:0' for option 'map': Invalid argument
+
+Error parsing options for output file C:\Users\Engineer\AppData\Local\Temp\tmpjogqtyeq\mono.f32.
+
+Error opening output files: Invalid argument
+
+________________ test_it1_repeat_upload_is_answered_from_cache ________________
+---------------------------- Captured stdout call -----------------------------
+[Cache HIT] case=a66e4530-dc14-47bc-a45c-bd8efc0899db status=manipulated (originally computed for seed)
+_________________ test_pdf_report_renders_for_a_finished_case _________________
+---------------------------- Captured stdout call -----------------------------
+[Cache HIT] case=6d16e48e-6bd9-4695-b10c-dd15f43715db status=manipulated (originally computed for x)
+___________ test_job_for_deleted_case_fails_fast_without_inference ____________
+------------------------------ Captured log call ------------------------------
+ERROR    app.queue.tasks:tasks.py:322 case=f7c9a18c-271d-4789-886d-7afdce923bca permanently failed: The case was deleted before analysis started.
+- generated xml file: S:\Deep Truth\Deep-Truth---DeepFake-Media-Detection\docs\test-evidence\2026-12-04_21-04-50\pytest.xml -
+=========================== short test summary info ===========================
+PASSED tests\test_api_security.py::test_valid_jpeg_is_accepted_and_queued
+PASSED tests\test_api_security.py::test_zip_renamed_to_jpg_is_rejected
+PASSED tests\test_api_security.py::test_video_submitted_as_image_names_the_real_type
+PASSED tests\test_api_security.py::test_bug2_stored_extension_comes_from_bytes_not_filename
+PASSED tests\test_api_security.py::test_bug2_evidence_is_served_with_protective_headers
+PASSED tests\test_api_security.py::test_nosniff_on_api_responses
+PASSED tests\test_api_security.py::test_oversized_upload_is_refused_with_413
+PASSED tests\test_api_security.py::test_wrong_declared_content_type_is_refused
+PASSED tests\test_api_security.py::test_unknown_media_type_is_refused
+PASSED tests\test_api_security.py::test_file_and_url_together_are_refused
+PASSED tests\test_api_security.py::test_title_longer_than_200_is_refused
+PASSED tests\test_api_security.py::test_ssrf_loopback_private_and_metadata_addresses_are_refused
+PASSED tests\test_api_security.py::test_ssrf_non_http_schemes_are_refused
+PASSED tests\test_data_integrity.py::test_bug1_delete_cascades_to_analysis_results
+PASSED tests\test_data_integrity.py::test_bug1_orphans_from_older_versions_are_purged
+PASSED tests\test_data_integrity.py::test_bug7_average_risk_ignores_processing_and_failed
+PASSED tests\test_data_integrity.py::test_bug6_client_source_url_is_not_indexed
+PASSED tests\test_data_integrity.py::test_bug6_worker_indexes_only_server_fetched_urls
+PASSED tests\test_data_integrity.py::test_verdict_can_still_be_overridden_through_patch_known_limitation
+PASSED tests\test_original_suites.py::test_extract_features_matches_vector
+PASSED tests\test_original_suites.py::test_feature_vector_is_deterministic_and_ordered
+PASSED tests\test_original_suites.py::test_filters_are_zero_mean
+PASSED tests\test_original_suites.py::test_filters_discriminate_noise
+PASSED tests\test_original_suites.py::test_patch_pooling_beats_global_pooling_on_realistic_splice
+PASSED tests\test_original_suites.py::test_real_vs_synthetic_edge_case
+PASSED tests\test_original_suites.py::test_to_grayscale_shape_and_range
+PASSED tests\test_original_suites.py::ReleasedHeadsTest::test_ensemble_reporting_bands
+PASSED tests\test_original_suites.py::ReleasedHeadsTest::test_image_with_and_without_crop
+PASSED tests\test_original_suites.py::ReleasedHeadsTest::test_window_heads
+PASSED tests\test_pipeline_windows.py::test_bug3_short_soundtrack_no_longer_truncates_the_video
+PASSED tests\test_pipeline_windows.py::test_matching_durations_share_one_timeline
+PASSED tests\test_pipeline_windows.py::test_silent_video_still_produces_video_windows
+PASSED tests\test_pipeline_windows.py::test_bug4_undecodable_audio_does_not_sink_the_video
+PASSED tests\test_pipeline_windows.py::test_audio_only_request_still_fails_loudly
+PASSED tests\test_pipeline_windows.py::test_pipeline_skips_av_fusion_instead_of_crashing_on_mismatch
+PASSED tests\test_pipeline_windows.py::test_window_engine_falls_back_to_video_only
+PASSED tests\test_report_tables.py::test_ut1_validate_signature[1-\xff\xd8\xff\xe0\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00-image-True-None]
+PASSED tests\test_report_tables.py::test_ut1_validate_signature[2-PK\x03\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00-image-False-do not match any supported media format]
+PASSED tests\test_report_tables.py::test_ut1_validate_signature[3-\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00-image-False-MP4]
+PASSED tests\test_report_tables.py::test_ut1_validate_signature[4--image-False-do not match any supported media format]
+PASSED tests\test_report_tables.py::test_ut2_cache_keys
+PASSED tests\test_report_tables.py::test_ut3_validate_url[1-ftp://example.com/a.mp4-False]
+PASSED tests\test_report_tables.py::test_ut3_validate_url[2-http://127.0.0.1:6379/-False]
+PASSED tests\test_report_tables.py::test_ut3_validate_url[3-http://169.254.169.254/latest/meta-data-False]
+PASSED tests\test_report_tables.py::test_ut3_validate_url[4-http://10.0.0.5/a.jpg-False]
+PASSED tests\test_report_tables.py::test_ut3_validate_url[5-http://8.8.8.8/a.jpg-True]
+PASSED tests\test_report_tables.py::test_ut4_status_bands[1-0.7-manipulated]
+PASSED tests\test_report_tables.py::test_ut4_status_bands[2-0.6-manipulated]
+PASSED tests\test_report_tables.py::test_ut4_status_bands[3-0.55-inconclusive]
+PASSED tests\test_report_tables.py::test_ut4_status_bands[4-0.5-inconclusive]
+PASSED tests\test_report_tables.py::test_ut4_status_bands[5-0.4999-authentic]
+PASSED tests\test_report_tables.py::test_ut4_status_bands[6-0.1-authentic]
+PASSED tests\test_report_tables.py::test_ut4_validate_file
+PASSED tests\test_report_tables.py::test_ut5_image_head_orders_real_below_fake
+PASSED tests\test_report_tables.py::test_ut5_image_head_ignores_facecrop_without_a_face
+PASSED tests\test_report_tables.py::test_ut5_image_head_rejects_non_finite_margins
+PASSED tests\test_report_tables.py::test_ut5_video_head_orders_real_below_fake
+PASSED tests\test_report_tables.py::test_ut5_av_head_returns_a_bounded_score
+PASSED tests\test_report_tables.py::test_ut5_audio_head_is_relative_to_each_checkpoint_known_limitation
+PASSED tests\test_report_tables.py::test_ut6_backoff_bounds
+PASSED tests\test_report_tables.py::test_ut6_has_signal[5-0.0-False]
+PASSED tests\test_report_tables.py::test_ut6_has_signal[6-0.8-True]
+PASSED tests\test_report_tables.py::test_ut6_missing_evidence_is_a_permanent_failure
+PASSED tests\test_report_tables.py::test_ft2_case_lifecycle
+PASSED tests\test_report_tables.py::test_ft3_upload_rate_limit
+PASSED tests\test_report_tables.py::test_it1_repeat_upload_is_answered_from_cache
+PASSED tests\test_report_tables.py::test_it1_url_lookup_ignores_tracking_parameters
+PASSED tests\test_report_tables.py::test_it2_queue_and_health
+PASSED tests\test_verdicts.py::test_bug5_console_bands_match_the_server
+PASSED tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.0]
+PASSED tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.3]
+PASSED tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.4999]
+PASSED tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.5]
+PASSED tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.55]
+PASSED tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.5999]
+PASSED tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.6]
+PASSED tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.62]
+PASSED tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[0.75]
+PASSED tests\test_verdicts.py::test_server_fallback_bands_agree_with_fitted_heads[1.0]
+PASSED tests\test_verdicts.py::test_score_verdict_labels
+PASSED tests\test_verdicts.py::test_decision_is_centred_on_the_trained_cutoff
+PASSED tests\test_verdicts.py::test_clip_features_reject_bad_window_counts
+PASSED tests\test_verdicts.py::test_agreement_replaces_the_fixed_100_percent_confidence
+PASSED tests\test_verdicts.py::test_no_agreement_for_a_neutral_result
+PASSED tests\test_verdicts.py::test_pdf_shows_agreement_not_engine_confidence
+PASSED tests\test_verdicts.py::test_pdf_report_renders_for_a_finished_case
+PASSED tests\test_verdicts.py::test_pdf_refused_while_processing
+PASSED tests\test_worker.py::test_store_success_on_deleted_case_writes_nothing_and_does_not_raise
+PASSED tests\test_worker.py::test_job_for_deleted_case_fails_fast_without_inference
+PASSED tests\test_worker.py::test_url_retry_reuses_the_already_downloaded_file
+PASSED tests\test_worker.py::test_required_checkpoint_lists_match_the_fitted_heads
+PASSED tests\test_worker.py::test_missing_checkpoint_is_named_instead_of_keyerror
+PASSED tests\test_worker.py::test_installed_checkpoints_are_complete
+PASSED tests\test_worker.py::test_retry_backoff_is_bounded
+============== 94 passed, 6 subtests passed in 195.50s (0:03:15) ==============
+RESULT: PASS  (exit code 0, 203.9 s)
+
+==============================================================================
+STEP: Web console type-check (tsc --noEmit)
+DIR : S:\Deep Truth\Deep-Truth---DeepFake-Media-Detection\client
+==============================================================================
+tsc: 0 type errors
+RESULT: PASS  (exit code 0, 17.5 s)
+
+==============================================================================
+STEP: Web console lint (eslint app)
+DIR : S:\Deep Truth\Deep-Truth---DeepFake-Media-Detection\client
+==============================================================================
+eslint: 0 errors, 0 warnings
+RESULT: PASS  (exit code 0, 39.6 s)
+
+==============================================================================
+STEP: Extension type-check (tsc --noEmit)
+DIR : S:\Deep Truth\Deep-Truth---DeepFake-Media-Detection\extension\source
+==============================================================================
+tsc: 0 type errors
+RESULT: PASS  (exit code 0, 6.7 s)
+
+==============================================================================
+STEP: Extension build (esbuild)
+DIR : S:\Deep Truth\Deep-Truth---DeepFake-Media-Detection\extension\source
+==============================================================================
+
+> deep-truth-extension@1.1.0 build
+> node esbuild.config.js
+
+System.Management.Automation.RemoteException
+  ..\popup.js       146.3kb
+  ..\content.js      10.3kb
+  ..\background.js    8.1kb
+  ..\popup.css        5.7kb
+System.Management.Automation.RemoteException
+Done in 73ms
+Build complete.
+RESULT: PASS  (exit code 0, 1.5 s)
+
+==============================================================================
+STEP: End-to-end model run on TEST media (CPU)
+DIR : S:\Deep Truth\Deep-Truth---DeepFake-Media-Detection
+==============================================================================
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+{"file": "TEST/image.jpeg", "kind": "image", "seconds": 61.8, "warnings": [], "results": {"image": {"score": 0.2816, "verdict": "REAL", "label": "Likely authentic", "per_checkpoint": {"genimage": 0.0057, "mscocoai": 0.0292, "wildrf": 0.2579, "commforensics": 0.1768, "ntire": 0.0001, "dff": 0.0012, "ffpp": 0.7217, "ffpp_facecrop": 0.2824}}}}
+{"file": "TEST/audio.wav", "kind": "audio", "seconds": 118.9, "warnings": [], "results": {"audio": {"score": 0.8382, "verdict": "FAKE", "label": "Highly likely manipulated", "per_checkpoint": {"asvspoof2021df": 0.0238, "wavefake": 0.2307, "in-the-wild": 0.0486, "the-fake-or-real-dataset": 0.0}}}}
+2026-12-04 21:13:08,031 [INFO] VideoInferencer ready: device=cpu, fp16=False, checkpoints=['celebdf_v2', 'deeperforensics', 'dfdc', 'ffpp', 'genvideo', 'wilddeepfake']
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:13:09,710 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:14:44,886 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:15:43,627 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:16:42,289 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:17:40,222 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:18:41,605 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+2026-12-04 21:19:17,422 [INFO]   artifact map: face branch, 5 checkpoint(s), peak segment 4/8, temporally_localised=False
+{"file": "TEST/video.mp4", "kind": "video", "seconds": 505.3, "warnings": [], "results": {"video": {"score": 0.2659, "verdict": "REAL", "label": "Likely authentic", "per_checkpoint": {"celebdf_v2": 0.585, "ffpp": 0.5885, "dfdc": 0.5747, "wilddeepfake": 0.6671, "deeperforensics": 0.1741, "genvideo": 0.0477}}, "audio": {"score": 0.2178, "verdict": "REAL", "label": "Likely authentic", "per_checkpoint": {"asvspoof2021df": 0.0, "wavefake": 0.0, "in-the-wild": 0.0, "the-fake-or-real-dataset": 0.0}}, "av": {"score": 0.473, "verdict": "REAL", "label": "Likely authentic", "per_checkpoint": {"celebdf_v2": 0.585, "ffpp": 0.5885, "dfdc": 0.5747, "wilddeepfake": 0.6671, "deeperforensics": 0.1741, "genvideo": 0.0477, "asvspoof2021df": 0.0, "wavefake": 0.0, "in-the-wild": 0.0, "the-fake-or-real-dataset": 0.0}}}}
+
+Summary
+  TEST/image.jpeg      61.8 s  score=0.282  Likely authentic
+  TEST/audio.wav      118.9 s  score=0.838  Highly likely manipulated
+  TEST/video.mp4      505.3 s  score=0.473  Likely authentic
+RESULT: PASS  (exit code 0, 691.6 s)
+
+==============================================================================
+STEP: Known-origin media through the worker's analysis path (CPU)
+DIR : S:\Deep Truth\Deep-Truth---DeepFake-Media-Detection
+==============================================================================
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+Some weights of ViTForImageClassification were not initialized from the model checkpoint at google/vit-base-patch16-224-in21k and are newly initialized: ['classifier.bias', 'classifier.weight']
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+[Analyser] image done — risk=85.9%  status=manipulated  confidence=1.00  checkpoints=8
+{"file": "valor_ai_image.jpg", "media_type": "image", "seconds": 74.7, "risk": 85.9, "status": "manipulated", "rows": [{"model": "genimage", "score": 34.07, "label": "AUTHENTIC"}, {"model": "mscocoai", "score": 33.23, "label": "AUTHENTIC"}, {"model": "wildrf", "score": 58.66, "label": "SYNTHETIC"}, {"model": "commforensics", "score": 53.63, "label": "SYNTHETIC"}, {"model": "ntire", "score": 99.65, "label": "SYNTHETIC"}, {"model": "dff", "score": 43.24, "label": "AUTHENTIC"}, {"model": "ffpp", "score": 87.43, "label": "SYNTHETIC"}, {"model": "ffpp_facecrop", "score": 28.12, "label": "AUTHENTIC"}, {"model": "Image Ensemble (fused)", "score": 85.9, "label": "Highly likely manipulated", "verdict": "FAKE", "verdict_label": "Highly likely manipulated", "agreement": {"agree": 4, "total": 8}}, {"model": "SRM Noise Analysis (secondary)", "score": 44.43, "label": "INFO", "signal": "srm_noise"}]}
+2026-12-04 21:26:44,776 [INFO] VideoInferencer ready: device=cpu, fp16=False, checkpoints=['celebdf_v2', 'deeperforensics', 'dfdc', 'ffpp', 'genvideo', 'wilddeepfake']
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:26:46,147 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:27:44,256 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:28:41,038 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:29:38,336 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:30:35,480 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:31:32,228 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+2026-12-04 21:32:29,170 [INFO]   artifact map: face branch, 5 checkpoint(s), peak segment 1/8, temporally_localised=False
+[Analyser] visual done — risk=100.0%  status=manipulated  confidence=1.00  checkpoints=10
+2026-12-04 21:34:09,577 [INFO] analyze: 2nd video.mp4  kind=video  duration=47.321995  has_audio=True
+{"file": "2nd video.mp4", "media_type": "video", "seconds": 846.2, "risk": 99.98, "status": "manipulated", "rows": [{"model": "celebdf_v2", "score": 80.41, "label": "SYNTHETIC"}, {"model": "ffpp", "score": 98.9, "label": "SYNTHETIC"}, {"model": "dfdc", "score": 66.11, "label": "SYNTHETIC"}, {"model": "wilddeepfake", "score": 43.91, "label": "AUTHENTIC"}, {"model": "deeperforensics", "score": 94.65, "label": "SYNTHETIC"}, {"model": "genvideo", "score": 17.27, "label": "AUTHENTIC"}, {"model": "asvspoof2021df", "score": 22.28, "label": "AUTHENTIC"}, {"model": "wavefake", "score": 58.24, "label": "SYNTHETIC"}, {"model": "in-the-wild", "score": 45.12, "label": "AUTHENTIC"}, {"model": "the-fake-or-real-dataset", "score": 0.0, "label": "AUTHENTIC"}, {"model": "Video Ensemble (fused)", "score": 99.98, "label": "Highly likely manipulated", "verdict": "FAKE", "verdict_label": "Highly likely manipulated", "agreement": {"agree": 5, "total": 10}, "audio_score": 0.8572968756032048, "video_score": 0.7068778178733494, "decision_score": 8.563260406873447, "decision_cutoff": 0.029193465279832485}, {"model": "SRM Noise Analysis (secondary)", "score": 38.38, "label": "INFO", "signal": "srm_noise"}]}
+2026-12-04 21:36:14,661 [INFO] analyze: WhatsApp Video 2026-05-06 at 03.35.16.mp4  kind=video  duration=9.110422  has_audio=True
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:36:52,884 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:37:31,054 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:38:28,690 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:39:29,789 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:40:37,860 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+Some weights of VivitForVideoClassification were not initialized from the model checkpoint at google/vivit-b-16x2-kinetics400 and are newly initialized because the shapes did not match:
+- classifier.weight: found shape torch.Size([400, 768]) in the checkpoint and torch.Size([2, 768]) in the model instantiated
+- classifier.bias: found shape torch.Size([400]) in the checkpoint and torch.Size([2]) in the model instantiated
+You should probably TRAIN this model on a down-stream task to be able to use it for predictions and inference.
+2026-12-04 21:41:44,675 [INFO] Resized temporal pos embedding: 16 -> 8 temporal patches.
+2026-12-04 22:23:10,510 [INFO]   artifact map: face branch, 4 checkpoint(s), peak segment 4/8, temporally_localised=False
+[Analyser] visual done — risk=99.9%  status=manipulated  confidence=1.00  checkpoints=10
+2026-12-04 22:24:55,407 [INFO] analyze: WhatsApp Video 2026-05-06 at 03.35.16.mp4  kind=video  duration=9.110422  has_audio=True
+2026-12-04 22:24:55,606 [INFO] sparse decode unavailable for WhatsApp Video 2026-05-06 at 03.35.16.mp4; falling back to linear decode
+{"file": "WhatsApp Video 2026-05-06 at 03.35.16.mp4", "media_type": "video", "seconds": 2938.2, "risk": 99.92, "status": "manipulated", "rows": [{"model": "celebdf_v2", "score": 6.26, "label": "AUTHENTIC"}, {"model": "ffpp", "score": 58.72, "label": "SYNTHETIC"}, {"model": "dfdc", "score": 63.1, "label": "SYNTHETIC"}, {"model": "wilddeepfake", "score": 93.1, "label": "SYNTHETIC"}, {"model": "deeperforensics", "score": 90.22, "label": "SYNTHETIC"}, {"model": "genvideo", "score": 4.61, "label": "AUTHENTIC"}, {"model": "asvspoof2021df", "score": 100.0, "label": "SYNTHETIC"}, {"model": "wavefake", "score": 100.0, "label": "SYNTHETIC"}, {"model": "in-the-wild", "score": 42.32, "label": "AUTHENTIC"}, {"model": "the-fake-or-real-dataset", "score": 0.0, "label": "AUTHENTIC"}, {"model": "Video Ensemble (fused)", "score": 99.92, "label": "Highly likely manipulated", "verdict": "FAKE", "verdict_label": "Highly likely manipulated", "agreement": {"agree": 6, "total": 10}, "audio_score": 0.9443359977328917, "video_score": 0.5121033227857453, "decision_score": 7.110894204090108, "decision_cutoff": 0.029193465279832485}, {"model": "SRM Noise Analysis (secondary)", "score": 58.01, "label": "INFO", "signal": "srm_noise"}]}
+
+Summary
+  valor_ai_image.jpg                         74.7 s  risk= 85.90  manipulated
+  2nd video.mp4                             846.2 s  risk= 99.98  manipulated
+  WhatsApp Video 2026-05-06 at 03.35.16.mp 2938.2 s  risk= 99.92  manipulated
+RESULT: PASS  (exit code 0, 3,872.3 s)
+
+==============================================================================
+SUMMARY
+
+Step                                                        Result Seconds
+----                                                        ------ -------
+Backend + pipeline regression suite (pytest)                PASS     203.9
+Web console type-check (tsc --noEmit)                       PASS      17.5
+Web console lint (eslint app)                               PASS      39.6
+Extension type-check (tsc --noEmit)                         PASS       6.7
+Extension build (esbuild)                                   PASS       1.5
+End-to-end model run on TEST media (CPU)                    PASS     691.6
+Known-origin media through the worker's analysis path (CPU) PASS    3872.3
+
+
+
+ALL STEPS PASSED
+Finished  : 2026-12-04 22:25:15 +05:00

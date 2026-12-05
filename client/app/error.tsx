@@ -44,7 +44,7 @@ export default function GlobalError({
         <div className="mt-8 flex flex-col justify-center gap-2 sm:flex-row">
           <button
             onClick={reset}
-            className="glow-brand inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 text-sm font-medium text-white transition-colors hover:bg-indigo-500"
+            className="glow-brand inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 text-sm font-medium text-snow transition-colors hover:bg-indigo-500"
           >
             <RefreshCw className="h-4 w-4" />
             Reload this screen

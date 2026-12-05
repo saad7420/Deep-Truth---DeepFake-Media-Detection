@@ -23,10 +23,13 @@ AnalysisTuple = Tuple[float, float, str, list[dict]]
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _status(fake_prob_0_to_1: float) -> str:
-    pct = fake_prob_0_to_1 * 100
-    if pct >= 65:
+    """Fallback banding, identical to fitted_heads.score_verdict and the
+    console's THRESHOLDS: >= 60 manipulated, < 50 authentic, else
+    inconclusive. Only used when an engine supplies no verdict of its own."""
+    pct = round(fake_prob_0_to_1 * 100, 2)
+    if pct >= 60:
         return "manipulated"
-    if pct <= 35:
+    if pct < 50:
         return "authentic"
     return "inconclusive"
 
@@ -105,6 +108,18 @@ def _engine_result_row(case_id: str, label: str, result: EngineResult) -> dict:
     }
     if result.error:
         details["error"] = result.error
+
+    # `confidence` above is only a usable/not-usable flag: the fitted heads
+    # always report 1.0 and stubs report 0.0. It is not a calibrated
+    # certainty and must not be displayed as one. What *is* measurable is how
+    # many individual checkpoints point the same way as the fused verdict, so
+    # that is what the console and the PDF show instead.
+    details["confidence_calibrated"] = False
+    per_ckpt = result.evidence.get("per_checkpoint") or {}
+    if per_ckpt and result.confidence > 0:
+        fused_fake = result.fake_prob >= 0.5
+        agree = sum(1 for p in per_ckpt.values() if (float(p) >= 0.5) == fused_fake)
+        details["agreement"] = {"agree": agree, "total": len(per_ckpt)}
 
     # confidence == 0.0 is every engine's "ignore me" signal. Such a result
     # carries fake_prob 0.5, which used to fall through the `>= 0.5` test and

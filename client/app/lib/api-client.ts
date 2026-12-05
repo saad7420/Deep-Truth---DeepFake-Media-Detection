@@ -38,6 +38,52 @@ export const API_BASE =
 /** Origin only — used to resolve `/uploads/...` media URLs. */
 export const API_ORIGIN = API_BASE.replace(/\/api$/, "");
 
+/* ── Session token ───────────────────────────────────────────────────────────
+   The bearer token from /auth/login or /auth/signup, kept in localStorage and
+   sent on every request. A 401 from the API clears it and fires
+   AUTH_EXPIRED_EVENT so the console can send the user to sign in. */
+
+const TOKEN_KEY = "deeptruth.token";
+export const AUTH_EXPIRED_EVENT = "deeptruth:auth-expired";
+
+export function getToken(): string | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setToken(token: string | null) {
+  try {
+    if (token) window.localStorage.setItem(TOKEN_KEY, token);
+    else window.localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* storage unavailable — the session just won't persist */
+  }
+}
+
+function authHeaders(): Record<string, string> {
+  const t = getToken();
+  return t ? { Authorization: `Bearer ${t}` } : {};
+}
+
+/** Fired with the server's message when an upload hits a plan limit. */
+export const PLAN_LIMIT_EVENT = "deeptruth:plan-limit";
+
+function checkPlanLimit(status: number, message: string) {
+  if (typeof window === "undefined") return;
+  if (status === 402 || (status === 413 && /plan/i.test(message))) {
+    window.dispatchEvent(new CustomEvent(PLAN_LIMIT_EVENT, { detail: message }));
+  }
+}
+
+function onUnauthorized() {
+  if (!getToken()) return;
+  setToken(null);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+}
+
 /* ── Error type ──────────────────────────────────────────────────────────── */
 
 export class ApiError extends Error {
@@ -71,6 +117,17 @@ export class ApiError extends Error {
   get isRateLimited() {
     return this.status === 429;
   }
+
+  /** Not signed in, or the session expired. */
+  get isUnauthorized() {
+    return this.status === 401;
+  }
+
+  /** The plan's monthly detections are used up (402) or the media is longer
+      than the plan allows (413 with a plan message). */
+  get isPlanLimit() {
+    return this.status === 402 || (this.status === 413 && /plan/i.test(this.message));
+  }
 }
 
 /** FastAPI returns errors as `{ detail: string }` or `{ detail: [{msg, loc}] }`. */
@@ -99,7 +156,7 @@ async function request<T>(
   try {
     res = await fetch(`${API_BASE}${path}`, {
       ...init,
-      headers: { Accept: "application/json", ...(init?.headers ?? {}) },
+      headers: { Accept: "application/json", ...authHeaders(), ...(init?.headers ?? {}) },
     });
   } catch {
     // Network-level failure: server down, wrong port, or CORS refused.
@@ -114,7 +171,10 @@ async function request<T>(
   const body = await res.json().catch(() => null);
 
   if (!res.ok) {
-    throw new ApiError(res.status, readDetail(body, `Request failed (${res.status})`), body);
+    if (res.status === 401) onUnauthorized();
+    const message = readDetail(body, `Request failed (${res.status})`);
+    checkPlanLimit(res.status, message);
+    throw new ApiError(res.status, message, body);
   }
 
   return parse(body);
@@ -222,6 +282,8 @@ export const casesApi = {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `${API_BASE}/cases`);
       xhr.responseType = "json";
+      const token = getToken();
+      if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
 
       xhr.upload.onprogress = (e) => {
         if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
@@ -236,7 +298,10 @@ export const casesApi = {
             reject(new ApiError(xhr.status, "Server returned an unexpected case shape.", err));
           }
         } else {
-          reject(new ApiError(xhr.status, readDetail(body, `Upload failed (${xhr.status})`), body));
+          if (xhr.status === 401) onUnauthorized();
+          const message = readDetail(body, `Upload failed (${xhr.status})`);
+          checkPlanLimit(xhr.status, message);
+          reject(new ApiError(xhr.status, message, body));
         }
       };
 
@@ -275,6 +340,68 @@ export const casesApi = {
   },
 };
 
+/* ── Accounts & plans ────────────────────────────────────────────────────── */
+
+export type PlanId = "free" | "starter" | "business" | "enterprise";
+export type Billing = "monthly" | "annual";
+
+export interface Account {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  name: string;
+  plan: PlanId;
+  planName: string;
+  billing: Billing;
+  createdAt: string;
+  usage: { used: number; limit: number; maxMediaSeconds: number; periodStart: string; periodEnd: string };
+}
+
+export interface Plan {
+  id: PlanId;
+  name: string;
+  tagline: string;
+  monthlyPrice: number;
+  annualPrice: number;
+  annualSavings: number;
+  detectionsPerMonth: number;
+  maxMediaSeconds: number;
+  popular: boolean;
+  features: string[];
+}
+
+const json = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export const authApi = {
+  signup(p: { email: string; password: string; firstName?: string; lastName?: string }) {
+    return request(`/auth/signup`, json(p), (raw) => raw as { token: string; user: Account });
+  },
+  login(p: { email: string; password: string }) {
+    return request(`/auth/login`, json(p), (raw) => raw as { token: string; user: Account });
+  },
+  logout() {
+    return request(`/auth/logout`, { method: "POST" }, () => undefined);
+  },
+  me() {
+    return request(`/auth/me`, { method: "GET" }, (raw) => raw as Account);
+  },
+};
+
+export const plansApi = {
+  list() {
+    return request(`/plans`, { method: "GET" }, (raw) => raw as { plans: Plan[]; annualDiscount: number; demoBilling: boolean });
+  },
+  /** DEMO billing — switches plan without payment. */
+  change(plan: PlanId, billing: Billing) {
+    return request(`/billing/plan`, json({ plan, billing }), (raw) => raw as Account);
+  },
+};
+
 export const statsApi = {
   /** GET /stats — aggregate counts for the Command Center. */
   get(): Promise<DashboardStats> {
@@ -309,7 +436,7 @@ export function reportPdfUrl(caseId: string): string {
 export async function downloadCaseReport(caseId: string): Promise<void> {
   let res: Response;
   try {
-    res = await fetch(reportPdfUrl(caseId), { headers: { Accept: "application/pdf" } });
+    res = await fetch(reportPdfUrl(caseId), { headers: { Accept: "application/pdf", ...authHeaders() } });
   } catch {
     throw new ApiError(0, `Can't reach the analysis server at ${API_ORIGIN}.`);
   }

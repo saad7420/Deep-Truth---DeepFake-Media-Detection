@@ -1,96 +1,110 @@
 "use client";
 
 /* ============================================================================
-   DEEP TRUTH — OPERATOR SESSION
+   DEEP TRUTH — ACCOUNT SESSION
    ----------------------------------------------------------------------------
-   The FastAPI service has no auth layer (see server/app/core.py — only the
-   cases and health routers are mounted), so there is no token to exchange and
-   nothing to verify against. This hook keeps a local operator profile instead,
-   which is what the console actually needs today: a name and an id to stamp on
-   uploads via the `user_id` form field, and a session to end.
-
-   When the backend grows real auth, swap the body of `signIn`/`signOut` for
-   calls to it and leave every consumer of this hook untouched.
+   Real accounts on the FastAPI service (server/app/routers/auth.py). The
+   bearer token lives in localStorage (lib/api-client.ts); the account, its
+   plan and this month's usage come from GET /auth/me through React Query, so
+   every component sees the same, fresh numbers after an upload or upgrade.
    ========================================================================= */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-const STORAGE_KEY = "deeptruth.operator";
+import { AUTH_EXPIRED_EVENT, authApi, getToken, setToken, type Account } from "@/app/lib/api-client";
 
-export interface Operator {
-  id: string;
-  name: string;
-  email: string;
-  role: "analyst" | "investigator" | "admin";
-  clearance: string;
+const TOKEN_EVENT = "deeptruth:token";
+export const ME_KEY = ["auth", "me"] as const;
+
+function subscribe(cb: () => void) {
+  window.addEventListener("storage", cb);
+  window.addEventListener(TOKEN_EVENT, cb);
+  window.addEventListener(AUTH_EXPIRED_EVENT, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(TOKEN_EVENT, cb);
+    window.removeEventListener(AUTH_EXPIRED_EVENT, cb);
+  };
 }
 
-const GUEST: Operator = {
-  id: "OP-GUEST",
-  name: "Guest Operator",
-  email: "guest@deeptruth.local",
-  role: "analyst",
-  clearance: "CLASS-C",
-};
+/** `undefined` during SSR / first paint, then the token or null. */
+function useToken() {
+  return useSyncExternalStore<string | null | undefined>(subscribe, getToken, () => undefined);
+}
 
-function read(): Operator | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Operator) : null;
-  } catch {
-    return null;
-  }
+function storeToken(token: string | null) {
+  setToken(token);
+  window.dispatchEvent(new Event(TOKEN_EVENT));
 }
 
 export function useAuth() {
-  const [operator, setOperator] = useState<Operator | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const token = useToken();
+  const qc = useQueryClient();
 
-  useEffect(() => {
-    setOperator(read() ?? GUEST);
-    setIsLoading(false);
+  const me = useQuery({
+    queryKey: ME_KEY,
+    queryFn: () => authApi.me(),
+    enabled: Boolean(token),
+    staleTime: 30_000,
+    retry: false,
+  });
 
-    // Keep tabs in sync when the operator signs in or out elsewhere.
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY) setOperator(read() ?? GUEST);
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  const account: Account | null = token ? (me.data ?? null) : null;
 
-  const signIn = useCallback((profile: Partial<Operator> & { name: string; email: string }) => {
-    const next: Operator = {
-      id: profile.id ?? `OP-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
-      name: profile.name,
-      email: profile.email,
-      role: profile.role ?? "investigator",
-      clearance: profile.clearance ?? "CLASS-A",
-    };
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    setOperator(next);
-    return next;
-  }, []);
+  const finish = useCallback(
+    ({ token, user }: { token: string; user: Account }) => {
+      storeToken(token);
+      qc.clear();
+      qc.setQueryData(ME_KEY, user);
+      return user;
+    },
+    [qc],
+  );
 
-  const signOut = useCallback(() => {
-    window.localStorage.removeItem(STORAGE_KEY);
-    setOperator(GUEST);
-  }, []);
+  const signIn = useCallback(
+    async (email: string, password: string) => finish(await authApi.login({ email, password })),
+    [finish],
+  );
 
-  const initials = (operator?.name ?? "")
-    .split(" ")
-    .map((p) => p[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+  const signUp = useCallback(
+    async (p: { email: string; password: string; firstName?: string; lastName?: string }) =>
+      finish(await authApi.signup(p)),
+    [finish],
+  );
+
+  const signOut = useCallback(async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      /* the session ends locally either way */
+    }
+    storeToken(null);
+    qc.clear();
+  }, [qc]);
+
+  const initials =
+    (account?.name ?? "")
+      .split(/\s+/)
+      .map((p) => p[0])
+      .filter(Boolean)
+      .slice(0, 2)
+      .join("")
+      .toUpperCase() || "DT";
 
   return {
-    operator,
-    initials: initials || "OP",
-    isLoading,
-    isAuthenticated: Boolean(operator && operator.id !== GUEST.id),
+    account,
+    /** Back-compat alias used by older components. */
+    operator: account,
+    initials,
+    /** True until we know whether there's a valid session. */
+    isLoading: token === undefined || (Boolean(token) && me.isLoading),
+    isAuthenticated: Boolean(account),
+    /** Has a session token, but the server couldn't be reached to check it. */
+    isOffline: Boolean(token) && me.isError,
+    refresh: () => qc.invalidateQueries({ queryKey: ME_KEY }),
     signIn,
+    signUp,
     signOut,
   };
 }

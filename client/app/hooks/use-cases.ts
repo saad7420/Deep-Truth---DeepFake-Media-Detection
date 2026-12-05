@@ -30,6 +30,7 @@ import {
 } from "@/app/lib/api-client";
 import type { Case } from "@/app/shared/schema";
 import { useToast } from "@/app/hooks/use-toast";
+import { ME_KEY } from "@/app/hooks/use-auth";
 
 /* ── Query keys ──────────────────────────────────────────────────────────── */
 
@@ -187,7 +188,10 @@ export function useJobStream(caseId?: string) {
         }
 
         qc.invalidateQueries({ queryKey: caseKeys.queue });
-        if (settled) qc.invalidateQueries({ queryKey: caseKeys.stats });
+        if (settled) {
+          qc.invalidateQueries({ queryKey: caseKeys.stats });
+          qc.invalidateQueries({ queryKey: ME_KEY }); // failed cases free up quota
+        }
       },
     });
 
@@ -216,12 +220,15 @@ export function useCreateCase(onProgress?: (percent: number) => void) {
     onSuccess: (created) => {
       qc.setQueryData(caseKeys.detail(created.caseId), created);
       invalidateLists(qc);
+      qc.invalidateQueries({ queryKey: ME_KEY }); // usage meter
       toast({
         title: "Analysis started",
         description: `${created.caseId} is queued. Results appear as engines report in.`,
       });
     },
     onError: (error: Error) => {
+      // Plan limits get the upgrade dialog (PlanLimitDialog) instead.
+      if (error instanceof ApiError && error.isPlanLimit) return;
       toast({
         title: "Upload failed",
         description: error.message,

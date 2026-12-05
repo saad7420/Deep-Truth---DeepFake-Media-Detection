@@ -1,0 +1,13 @@
+﻿
+Step                                                        Result Seconds
+----                                                        ------ -------
+Backend + pipeline regression suite (pytest)                PASS     203.9
+Web console type-check (tsc --noEmit)                       PASS      17.5
+Web console lint (eslint app)                               PASS      39.6
+Extension type-check (tsc --noEmit)                         PASS       6.7
+Extension build (esbuild)                                   PASS       1.5
+End-to-end model run on TEST media (CPU)                    PASS     691.6
+Known-origin media through the worker's analysis path (CPU) PASS    3872.3
+
+
+

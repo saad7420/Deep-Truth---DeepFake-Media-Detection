@@ -9,7 +9,14 @@
    ========================================================================= */
 
 import Link from "next/link";
-import { ArrowUpRight, BookOpen, GitBranch, Terminal, TriangleAlert } from "lucide-react";
+import {
+  ArrowUpRight,
+  BookOpen,
+  GitBranch,
+  Terminal,
+  TriangleAlert,
+  BookOpen as BookOpenIcon,
+} from "lucide-react";
 
 import AppShell from "@/app/components/AppShell";
 import { PageHeader, Panel, PanelHeading, SectionRule } from "@/app/components/Primitives";
@@ -41,6 +48,7 @@ export default function DocsPage() {
     <AppShell width="default">
       <PageHeader
         eyebrow="Reference"
+        icon={BookOpenIcon}
         title="Documentation"
         description="How the detection pipeline reaches a verdict, and what that verdict does and doesn't tell you."
         actions={
@@ -184,7 +192,7 @@ curl ${API_BASE}/cases/CASE-XXXXXXXX`}
 
       <div className="flex justify-center pt-2">
         <Link href="/forensics">
-          <button className="glow-brand rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500">
+          <button className="glow-brand rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-snow transition-colors hover:bg-indigo-500">
             Run your first scan
           </button>
         </Link>

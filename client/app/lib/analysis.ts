@@ -137,7 +137,12 @@ export interface SummaryEvidence extends VideoEvidence, ImageEvidence, AudioEvid
   modality?: string;
   fake_prob?: number;
   real_prob?: number;
+  /** Usable/not-usable flag only (fitted heads report 1.0). Never display it as a certainty. */
   confidence?: number;
+  /** How many individual checkpoints point the same way as the fused verdict. */
+  agreement?: { agree: number; total: number };
+  /** Set when a video case fell back to a frames-only verdict. */
+  fallback?: string;
   model_version?: string;
   /** Set when the engine failed but returned a neutral result instead of raising. */
   error?: string;
@@ -407,18 +412,32 @@ export function explainEvidence(summary: SummaryRow | undefined): string[] {
 }
 
 /* ── Verdict helpers ─────────────────────────────────────────────────────────
-   Thresholds live in one place, mirroring analyser._status on the server:
-   >= 65 manipulated, <= 35 authentic, anything between is inconclusive.
-   The chart previously used 70 for its headline while the rest of the app
-   used 65, so a case at 67% read "manipulated" in the table and
-   "inconclusive" on its own chart. */
+   Thresholds live in one place and mirror the server's reporting bands
+   (fitted_heads.score_verdict and analyser._status):
+     >= 60  manipulated   (>= 75 "highly likely")
+     50-60  inconclusive  ("weak evidence of manipulation")
+     <  50  authentic
+   The console previously still used 65/35, so a 62% case was labelled
+   "manipulated" by the server but drawn amber here. */
 
-export const THRESHOLDS = { manipulated: 65, authentic: 35 } as const;
+export const THRESHOLDS = { manipulated: 60, authentic: 50 } as const;
+
+/** "5/6 checkpoints agree", or null when there is nothing to count. */
+export function agreementText(e: SummaryEvidence | undefined): string | null {
+  const a = e?.agreement;
+  return a && a.total > 0 ? `${a.agree}/${a.total} checkpoints agree` : null;
+}
 
 export function verdictFromRisk(risk: number): CaseStatus {
   if (risk >= THRESHOLDS.manipulated) return "manipulated";
-  if (risk <= THRESHOLDS.authentic) return "authentic";
+  if (risk < THRESHOLDS.authentic) return "authentic";
   return "inconclusive";
+}
+
+/** Fill colour for a risk value, using the same bands as the verdict. */
+export function riskColour(risk: number): string {
+  const v = verdictFromRisk(risk);
+  return v === "manipulated" ? "#f87171" : v === "authentic" ? "#34d399" : "#fbbf24";
 }
 
 /** Which engine ran, in words, for the modality label on the report. */

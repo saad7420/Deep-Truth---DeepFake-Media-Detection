@@ -9,7 +9,7 @@
    CASE-XXXXXXXX id — which is what GET /cases/{case_id} matches on.
    ========================================================================= */
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -71,9 +71,12 @@ export default function CaseReportPage() {
   const [notes, setNotes] = useState("");
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    if (c && !editingNotes) setNotes(c.notes ?? "");
-  }, [c, editingNotes]);
+  // The draft is seeded from the saved notes at the moment editing starts,
+  // rather than mirrored from the server in an effect.
+  function startEditingNotes() {
+    setNotes(c?.notes ?? "");
+    setEditingNotes(true);
+  }
 
   /* ── Loading / error ─────────────────────────────────────────────────── */
 
@@ -280,7 +283,7 @@ export default function CaseReportPage() {
               <SectionRule label="Investigator notes" />
               {!editingNotes && (
                 <button
-                  onClick={() => setEditingNotes(true)}
+                  onClick={startEditingNotes}
                   className="no-print ml-3 shrink-0 text-slate-500 transition-colors hover:text-indigo-400"
                   aria-label="Edit notes"
                 >
@@ -314,7 +317,7 @@ export default function CaseReportPage() {
                     size="sm"
                     onClick={saveNotes}
                     disabled={updateCase.isPending}
-                    className="bg-indigo-600 text-white hover:bg-indigo-500"
+                    className="bg-indigo-600 text-snow hover:bg-indigo-500"
                   >
                     {updateCase.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
                     Save notes
@@ -325,7 +328,7 @@ export default function CaseReportPage() {
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-300">{c.notes}</p>
             ) : (
               <button
-                onClick={() => setEditingNotes(true)}
+                onClick={startEditingNotes}
                 className="w-full rounded-lg border border-dashed border-slate-800 py-6 text-sm text-slate-600 transition-colors hover:border-indigo-500/40 hover:text-slate-400"
               >
                 Add a note about this case

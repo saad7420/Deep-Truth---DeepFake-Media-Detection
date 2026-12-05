@@ -12,7 +12,16 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Database, Download, HardDrive, Lock, ShieldCheck, Trash2, Upload } from "lucide-react";
+import {
+  Database,
+  Download,
+  HardDrive,
+  Lock,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  Lock as LockIcon,
+} from "lucide-react";
 
 import AppShell from "@/app/components/AppShell";
 import { MEDIA_ICON } from "@/app/components/CaseTable";
@@ -49,11 +58,12 @@ export default function VaultPage() {
     <AppShell width="wide">
       <PageHeader
         eyebrow="Evidence"
+        icon={LockIcon}
         title="Secure Vault"
         description="Files held by the analysis server, one per open case. Deleting a case removes its file from disk immediately."
         actions={
           <Link href="/forensics">
-            <Button className="glow-brand bg-indigo-600 text-white hover:bg-indigo-500">
+            <Button className="glow-brand bg-indigo-600 text-snow hover:bg-indigo-500">
               <Upload className="mr-2 h-4 w-4" />
               Add evidence
             </Button>
@@ -136,7 +146,7 @@ export default function VaultPage() {
             description="Evidence files appear here as soon as a case is opened against them."
             action={
               <Link href="/forensics">
-                <Button className="bg-indigo-600 text-white hover:bg-indigo-500">
+                <Button className="bg-indigo-600 text-snow hover:bg-indigo-500">
                   <Upload className="mr-2 h-4 w-4" />
                   Add evidence
                 </Button>

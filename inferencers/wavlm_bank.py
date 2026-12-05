@@ -22,6 +22,8 @@ class AudioBankInferencer(Inferencer):
         from torch import nn
         from transformers import WavLMConfig, WavLMModel, Wav2Vec2FeatureExtractor
 
+        if "samples" not in preprocessed:
+            raise ValueError(preprocessed.get("audio_error") or "No audio windows were decoded")
         root = Path(os.environ.get("DEEPTRUTH_AUDIO_CHECKPOINTS", CONFIG))
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         extractor = Wav2Vec2FeatureExtractor.from_pretrained(CONFIG)
@@ -47,7 +49,9 @@ class AudioBankInferencer(Inferencer):
                 logits = model.classifier(hidden.mean(dim=1)).float()
                 margins[name] = (logits[:,1]-logits[:,0]).cpu().numpy()
             del model, state
-        starts = preprocessed["starts"]
+        # The audio timeline can differ from the video's when the soundtrack is
+        # shorter than the picture (see preprocessors/windows.prepare).
+        starts = preprocessed.get("audio_starts", preprocessed["starts"])
         features = clip_features(margins, AUDIO, len(starts))
         score, evidence = modality_score("audio", features)
         threshold = opts.get("threshold")

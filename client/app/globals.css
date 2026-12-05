@@ -1,127 +1,230 @@
 @import "tailwindcss";
 
 /* ============================================================================
-   DEEP TRUTH — FORENSIC LAB DESIGN SYSTEM
-   A digital-forensics instrument, not a sci-fi dashboard: deep navy ink,
-   one signal-cyan accent for interaction, monospace for every measurement,
-   and verdict colours reserved strictly for outcomes.
+   DEEP TRUTH — DESIGN SYSTEM
+   Navy ink, one clear blue for interaction and a signal green for "trust"
+   highlights; Manrope throughout, pill-shaped actions, soft 16px cards.
 
-   The default Tailwind `indigo`, `slate` and `sky` palettes are redefined
-   below, so every existing `bg-indigo-600` / `text-slate-400` in the app
-   picks up the new identity without touching each component:
-     indigo = the accent, slate = the neutral ink, sky = processing state.
+   The stock Tailwind `slate`, `indigo`, `cyan` and `sky` palettes are
+   redefined below, so every existing class in the app picks up the identity
+   without touching each component:
+     slate = neutral ink, indigo / cyan = the blue accent, sky = processing.
+
+   LIGHT / DARK
+   `<html class="dark">` or `<html class="light">` is set before first paint
+   by the script in layout.tsx. Light mode re-points the same variables: the
+   neutral scale is inverted (950 = page, 900 = card … 50 = darkest ink) and
+   `white` becomes ink, so a component written as `bg-slate-900 text-white`
+   reads correctly in both themes. Text that must stay white on a coloured
+   fill (primary buttons) uses `text-snow`.
    ========================================================================= */
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   /* ── Typeface roles ──────────────────────────────────────────────────── */
-  --font-display: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
 
-  /* ── Accent: signal cyan (replaces indigo) ──────────────────────────────
-     600/700 sit a step deeper than stock cyan so white button text keeps
-     AA contrast (#0e7490 behind white text is 5.4:1). */
-  --color-indigo-50:  #ecfeff;
-  --color-indigo-100: #cffafe;
-  --color-indigo-200: #a5f3fc;
-  --color-indigo-300: #67e8f9;
-  --color-indigo-400: #22d3ee;
-  --color-indigo-500: #0891b2;
-  --color-indigo-600: #0e7490;
-  --color-indigo-700: #155e75;
-  --color-indigo-800: #164e63;
-  --color-indigo-900: #123f52;
-  --color-indigo-950: #082f3e;
+  /* ── Accent: clarity blue (replaces indigo) ─────────────────────────── */
+  --color-indigo-50:  #eef5ff;
+  --color-indigo-100: #d9e8fd;
+  --color-indigo-200: #b5d2fb;
+  --color-indigo-300: #84b4f6;
+  --color-indigo-400: #4c93ee;
+  --color-indigo-500: #1f78e0;
+  --color-indigo-600: #0c6bd8;
+  --color-indigo-700: #0a57b0;
+  --color-indigo-800: #0b4688;
+  --color-indigo-900: #0d3a6d;
+  --color-indigo-950: #0a2444;
 
-  /* ── Neutral ink: navy (replaces slate) ─────────────────────────────── */
-  --color-slate-50:  #f4f6fa;
-  --color-slate-100: #e6eaf2;
-  --color-slate-200: #cdd5e3;
-  --color-slate-300: #a6b2c6;
-  --color-slate-400: #8190a8;
-  --color-slate-500: #67758f;
-  --color-slate-600: #445068;
-  --color-slate-700: #2e384c;
-  --color-slate-800: #1d2536;
-  --color-slate-900: #121a2a;
-  --color-slate-950: #0a101d;
+  /* cyan is the same accent family, so older cyan classes stay on-brand */
+  --color-cyan-200: #b5d2fb;
+  --color-cyan-300: #84b4f6;
+  --color-cyan-400: #4c93ee;
+  --color-cyan-500: #1f78e0;
+  --color-cyan-600: #0c6bd8;
+  --color-cyan-700: #0a57b0;
 
-  /* ── Processing state: soft violet (replaces sky, which is too close to
-     the cyan accent to read as a separate state) ─────────────────────── */
-  --color-sky-100: #e0e7ff;
-  --color-sky-200: #c7d2fe;
+  /* ── Neutral ink: navy (replaces slate) — dark-theme values ─────────── */
+  --color-slate-50:  #f3f6fa;
+  --color-slate-100: #e4eaf2;
+  --color-slate-200: #c9d3e1;
+  --color-slate-300: #a7b5c9;
+  --color-slate-400: #8496b0;
+  --color-slate-500: #637594;
+  --color-slate-600: #435774;
+  --color-slate-700: #2a3f5f;
+  --color-slate-800: #19304f;
+  --color-slate-900: #0b2340;
+  --color-slate-950: #021529;
+
+  --color-white: #ffffff;
+  /* Always white, in both themes — for text on a coloured fill. */
+  --color-snow: #ffffff;
+
+  /* ── Processing state: soft violet (replaces sky) ───────────────────── */
   --color-sky-300: #a5b4fc;
   --color-sky-400: #818cf8;
   --color-sky-500: #6366f1;
   --color-sky-600: #4f46e5;
-  --color-sky-700: #4338ca;
-  --color-sky-800: #3730a3;
-  --color-sky-900: #312e81;
-  --color-sky-950: #1e1b4b;
 
-  /* ── Brand aliases ───────────────────────────────────────────────────── */
-  --color-brand-50:  #ecfeff;
-  --color-brand-300: #67e8f9;
-  --color-brand-400: #22d3ee;
-  --color-brand-500: #0891b2;
-  --color-brand-600: #0e7490;
-  --color-brand-700: #155e75;
+  /* ── Brand ───────────────────────────────────────────────────────────── */
+  --color-navy:   #001c38;
+  --color-navy-2: #011325;
+  --color-blue:   #0c6bd8;
+  --color-signal: #61f393;   /* the "trust" green */
+  --color-brand-300: #84b4f6;
+  --color-brand-400: #4c93ee;
+  --color-brand-500: #1f78e0;
+  --color-brand-600: #0c6bd8;
 
-  /* ── Verdict semantics — one colour per forensic outcome ─────────────── */
-  --color-verdict-authentic:    #34d399;  /* emerald-400 */
-  --color-verdict-inconclusive: #fbbf24;  /* amber-400   */
-  --color-verdict-manipulated:  #f87171;  /* red-400     */
-  --color-verdict-processing:   #818cf8;  /* violet      */
-  --color-verdict-failed:       #8190a8;  /* ink-400     */
+  /* ── Verdict semantics ──────────────────────────────────────────────── */
+  --color-verdict-authentic:    #34d399;
+  --color-verdict-inconclusive: #fbbf24;
+  --color-verdict-manipulated:  #f87171;
+  --color-verdict-processing:   #818cf8;
+  --color-verdict-failed:       #8496b0;
 
-  /* ── Paper: the light editorial sections of the public landing page ──── */
-  --color-paper:       #f6f5f1;
-  --color-paper-line:  #e4e2db;
-  --color-paper-ink:   #111827;
+  /* ── Paper: light editorial sections of the public landing page ─────── */
+  --color-paper:       #f6f7f9;
+  --color-paper-line:  #e3e7ee;
+  --color-paper-ink:   #26282f;
   --color-paper-mute:  #5b6476;
-  --color-paper-accent: #0e7490;
+  --color-paper-accent: #0c6bd8;
 
-  /* ── Substrate ───────────────────────────────────────────────────────── */
-  --color-substrate:  #0a101d;
-  --color-surface:    #121a2a;
-  --color-hairline:   #1d2536;
+  --color-substrate: #021529;
+  --color-surface:   #0b2340;
+  --color-hairline:  #19304f;
+
+  --radius-card: 1rem;
 }
 
-/* ── Root variables ─────────────────────────────────────────────────────── */
+/* ── Theme variables ────────────────────────────────────────────────────── */
 :root {
-  --background: #0a101d;
-  --foreground: #f4f6fa;
+  color-scheme: dark;
+  --background: #021529;
+  --foreground: #f3f6fa;
+  --radius: 0.75rem;
 
-  /* Instrument-like: tighter corners than a consumer app. */
-  --radius: 0.5rem;
+  /* accent word in headings, pill-button arrow dot */
+  --signal: #61f393;
+  --signal-ink: #001c38;
 
-  /* Accent glow — primary actions and the active nav item only */
-  --glow-brand: 0 0 0 1px rgba(34, 211, 238, 0.25), 0 0 20px rgba(34, 211, 238, 0.18);
-  --glow-brand-strong: 0 0 0 1px rgba(34, 211, 238, 0.4), 0 0 32px rgba(34, 211, 238, 0.28);
+  --panel-bg: rgba(11, 35, 64, 0.62);
+  --panel-border: rgba(132, 150, 176, 0.14);
+  --panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  --nav-bg: rgba(2, 21, 41, 0.78);
+  --hero-wash: radial-gradient(ellipse 65% 55% at 50% -10%, rgba(12, 107, 216, 0.28), transparent 70%),
+               radial-gradient(ellipse 40% 35% at 85% 0%, rgba(97, 243, 147, 0.08), transparent 70%);
 
-  /* shadcn/ui token bridge (dark-only product) */
-  --card: #121a2a;
-  --card-foreground: #f4f6fa;
-  --popover: #121a2a;
-  --popover-foreground: #f4f6fa;
-  --primary: #0e7490;
+  --glow-brand: 0 0 0 1px rgba(76, 147, 238, 0.25), 0 0 20px rgba(76, 147, 238, 0.18);
+  --glow-brand-strong: 0 0 0 1px rgba(76, 147, 238, 0.4), 0 0 32px rgba(76, 147, 238, 0.28);
+
+  /* shadcn/ui token bridge */
+  --card: #0b2340;
+  --card-foreground: #f3f6fa;
+  --popover: #0b2340;
+  --popover-foreground: #f3f6fa;
+  --primary: #0c6bd8;
   --primary-foreground: #ffffff;
-  --secondary: #1d2536;
-  --secondary-foreground: #e6eaf2;
-  --muted: #1d2536;
-  --muted-foreground: #8190a8;
-  --accent: #1d2536;
-  --accent-foreground: #f4f6fa;
+  --primary-border: #0c6bd8;
+  --secondary: #19304f;
+  --secondary-foreground: #e4eaf2;
+  --secondary-border: #2a3f5f;
+  --muted: #19304f;
+  --muted-foreground: #8496b0;
+  --accent: #19304f;
+  --accent-foreground: #f3f6fa;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #1d2536;
-  --input: #1d2536;
-  --ring: #22d3ee;
+  --destructive-border: #dc2626;
+  --border: #19304f;
+  --input: #19304f;
+  --ring: #4c93ee;
+  --button-outline: rgba(132, 150, 176, 0.28);
+}
+
+html.light {
+  color-scheme: light;
+  --background: #f5f7fa;
+  --foreground: #26282f;
+
+  --signal: #0c6bd8;
+  --signal-ink: #ffffff;
+
+  --panel-bg: #ffffff;
+  --panel-border: #e3e8ef;
+  --panel-shadow: 0 1px 2px rgba(1, 19, 37, 0.04), 0 8px 24px -12px rgba(1, 19, 37, 0.08);
+  --nav-bg: rgba(255, 255, 255, 0.82);
+  --hero-wash: radial-gradient(ellipse 65% 55% at 50% -10%, rgba(12, 107, 216, 0.10), transparent 70%),
+               radial-gradient(ellipse 40% 35% at 85% 0%, rgba(97, 243, 147, 0.10), transparent 70%);
+
+  /* inverted neutral scale */
+  --color-slate-50:  #0a1424;
+  --color-slate-100: #131d2d;
+  --color-slate-200: #1f2b3d;
+  --color-slate-300: #344156;
+  --color-slate-400: #4f5d72;
+  --color-slate-500: #69778c;
+  --color-slate-600: #98a4b5;
+  --color-slate-700: #cfd7e2;
+  --color-slate-800: #e3e8ef;
+  --color-slate-900: #ffffff;
+  --color-slate-950: #f5f7fa;
+  --color-white: #011325;
+
+  /* accent text needs depth on white */
+  --color-indigo-200: #0a57b0;
+  --color-indigo-300: #0a57b0;
+  --color-indigo-400: #0c6bd8;
+  --color-indigo-900: #d9e8fd;
+  --color-indigo-950: #eef5ff;
+  --color-cyan-200: #0a57b0;
+  --color-cyan-300: #0a57b0;
+  --color-cyan-400: #0c6bd8;
+  --color-sky-300: #4338ca;
+  --color-sky-400: #4f46e5;
+
+  --color-red-200: #991b1b;
+  --color-red-300: #b91c1c;
+  --color-red-400: #dc2626;
+  --color-red-950: #fef2f2;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+  --color-emerald-950: #ecfdf5;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #d97706;
+  --color-amber-950: #fffbeb;
+
+  --color-substrate: #f5f7fa;
+  --color-surface: #ffffff;
+  --color-hairline: #e3e8ef;
+
+  --card: #ffffff;
+  --card-foreground: #26282f;
+  --popover: #ffffff;
+  --popover-foreground: #26282f;
+  --secondary: #eef2f7;
+  --secondary-foreground: #26282f;
+  --secondary-border: #e3e8ef;
+  --muted: #eef2f7;
+  --muted-foreground: #69778c;
+  --accent: #eef2f7;
+  --accent-foreground: #26282f;
+  --border: #e3e8ef;
+  --input: #e3e8ef;
+  --ring: #0c6bd8;
+  --button-outline: #cfd7e2;
 }
 
 /* ── Base ───────────────────────────────────────────────────────────────── */
-* {
-  border-color: var(--border);
+@layer base {
+  *, ::before, ::after { border-color: var(--border); }
 }
 
 html {
@@ -133,84 +236,65 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  font-feature-settings: "ss01";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 200ms ease, color 200ms ease;
 }
 
-::selection {
-  background: rgba(34, 211, 238, 0.28);
-  color: #fff;
-}
+::selection { background: rgba(12, 107, 216, 0.28); }
 
+@layer components {
 /* ── Typography utilities ───────────────────────────────────────────────── */
 .font-display {
   font-family: var(--font-display);
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.025em;
 }
 
-/* Small uppercase label used above section titles and on data captions.
-   Encodes hierarchy, not decoration — every eyebrow names its section. */
+/* Small uppercase section label, Clarity-style: sans, blue, tracked. */
 .eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
   line-height: 1;
-  font-weight: 500;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.16em;
-  color: #67758f;
+  letter-spacing: 0.12em;
+  color: var(--color-indigo-400);
 }
 
-/* Tabular figures for every score, percentage and count in the product. */
-.tabular {
-  font-variant-numeric: tabular-nums;
-  font-family: var(--font-mono);
-}
+.tabular { font-variant-numeric: tabular-nums; }
 
-/* ── Signature: lab graph paper ─────────────────────────────────────────────
-   A fine 24px grid with a stronger line every 120px, like the measurement
-   paper under an evidence photo. Faint enough to never compete with data. */
+.text-signal-accent { color: var(--signal); }
+
+/* Subtle measurement grid — kept for the error / loading screens. */
 .grid-bg {
   background-image:
-    linear-gradient(to right, rgba(34, 211, 238, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(34, 211, 238, 0.045) 1px, transparent 1px),
-    linear-gradient(to right, rgba(129, 144, 168, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(129, 144, 168, 0.035) 1px, transparent 1px);
-  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
-  background-position: center center;
+    linear-gradient(to right, rgba(76, 147, 238, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(76, 147, 238, 0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
 }
 
-/* Ambient cyan wash behind page headers. */
-.aurora {
-  background-image: radial-gradient(
-    ellipse 70% 45% at 50% -15%,
-    rgba(34, 211, 238, 0.10),
-    transparent 70%
-  );
-}
+/* Ambient wash behind page headers. */
+.aurora { background-image: var(--hero-wash); }
 
-.neon-text {
-  text-shadow: 0 0 24px rgba(34, 211, 238, 0.35);
-}
+.neon-text { color: var(--signal) !important; }
 
 .glow-brand { box-shadow: var(--glow-brand); }
 .glow-brand-strong { box-shadow: var(--glow-brand-strong); }
 
-/* Instrument panel: solid ink surface with a faint top highlight. */
+/* Card surface. */
 .panel {
-  background-color: rgba(18, 26, 42, 0.72);
-  border: 1px solid var(--color-hairline);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
-  backdrop-filter: blur(10px);
-  border-radius: var(--radius);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  box-shadow: var(--panel-shadow);
+  backdrop-filter: blur(12px);
+  border-radius: var(--radius-card);
 }
-
-.panel-hover {
-  transition: border-color 160ms ease, background-color 160ms ease;
-}
+.panel-hover { transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease; }
 .panel-hover:hover {
-  border-color: rgba(34, 211, 238, 0.35);
-  background-color: rgba(18, 26, 42, 0.9);
+  border-color: rgba(12, 107, 216, 0.45);
+  transform: translateY(-1px);
 }
 
 /* Evidence reticle: corner brackets around media under examination. */
@@ -222,11 +306,42 @@ body {
   width: 14px;
   height: 14px;
   pointer-events: none;
-  border-color: rgba(34, 211, 238, 0.7);
+  border-color: rgba(76, 147, 238, 0.7);
   z-index: 2;
 }
 .reticle::before { top: 6px; left: 6px; border-top: 1.5px solid; border-left: 1.5px solid; }
 .reticle::after { bottom: 6px; right: 6px; border-bottom: 1.5px solid; border-right: 1.5px solid; }
+
+/* Pill action with the round arrow dot (Clarity's signature button). */
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  border-radius: 9999px;
+  padding: 0.3125rem 0.3125rem 0.3125rem 1.125rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.pill-btn .pill-dot {
+  display: grid;
+  place-items: center;
+  height: 1.875rem;
+  width: 1.875rem;
+  border-radius: 9999px;
+  background: #61f393;
+  color: #001c38;
+  transition: transform 200ms ease;
+}
+.pill-btn:hover .pill-dot { transform: translateX(2px); }
+.pill-primary { background: #001c38; color: #fff; border: 1px solid #001c38; }
+.pill-primary:hover { background: #0a2a4d; }
+.dark .pill-primary { background: #fff; color: #001c38; border-color: #fff; }
+.dark .pill-primary:hover { background: #e4eaf2; }
+.pill-outline { border: 1px solid var(--button-outline); color: var(--foreground); padding: 0.5625rem 1.125rem; }
+.pill-outline:hover { border-color: var(--color-indigo-400); }
+}
 
 /* ── Landing hero: illustrated real-vs-fake comparison ──────────────────────
    Pure CSS so the page ships no stock photography of real people. */
@@ -246,10 +361,17 @@ body {
 .lp-real .lp-box { border-color: #10b981; } .lp-real .lp-box > span { background: #059669; }
 .lp-fake .lp-box { border-color: #ef4444; } .lp-fake .lp-box > span { background: #dc2626; }
 .lp-hero-grid { background-image:
-    linear-gradient(to right, rgba(34, 211, 238, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(34, 211, 238, 0.05) 1px, transparent 1px);
+    linear-gradient(to right, rgba(76, 147, 238, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(76, 147, 238, 0.05) 1px, transparent 1px);
   background-size: 56px 56px;
   mask-image: radial-gradient(ellipse at 70% 40%, #000 30%, transparent 75%); }
+
+/* Console pages: the hero grid, masked to fade out from the page header. */
+.console-grid { background-image:
+    linear-gradient(to right, rgba(76, 147, 238, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(76, 147, 238, 0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 80% 70% at 30% 0%, #000 25%, transparent 75%); }
 
 /* ── Scanline sweep — used only on media under active analysis ──────────── */
 @keyframes scan {
@@ -263,10 +385,18 @@ body {
   position: absolute;
   inset-inline: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, #22d3ee, transparent);
-  box-shadow: 0 0 12px 2px rgba(34, 211, 238, 0.5);
+  background: linear-gradient(90deg, transparent, #4c93ee, transparent);
+  box-shadow: 0 0 12px 2px rgba(76, 147, 238, 0.5);
   animation: scan 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
+
+/* ── Landing hero scanner ───────────────────────────────────────────────── */
+.scanner-frame { box-shadow: 0 0 0 1px rgba(76, 147, 238, 0.06), 0 30px 80px -30px rgba(76, 147, 238, 0.25); }
+.scanner-tick { position: absolute; width: 18px; height: 18px; margin: -1px;
+  border-color: rgba(76, 147, 238, 0.8); pointer-events: none; }
+.scan-sweep { position: absolute; inset-inline: 0; top: 0; height: 2px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(76, 147, 238, 0.7), transparent);
+  animation: scan 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 
 /* ── Motion ─────────────────────────────────────────────────────────────── */
 @keyframes fade-up {
@@ -278,9 +408,9 @@ body {
 }
 
 @keyframes pulse-ring {
-  0%   { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.45); }
-  70%  { box-shadow: 0 0 0 10px rgba(34, 211, 238, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0); }
+  0%   { box-shadow: 0 0 0 0 rgba(76, 147, 238, 0.45); }
+  70%  { box-shadow: 0 0 0 10px rgba(76, 147, 238, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(76, 147, 238, 0); }
 }
 .animate-pulse-ring { animation: pulse-ring 2s infinite; }
 
@@ -322,13 +452,13 @@ body {
 
 /* ── Scrollbar ──────────────────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: #0a101d; }
+::-webkit-scrollbar-track { background: var(--background); }
 ::-webkit-scrollbar-thumb {
-  background: #1d2536;
+  background: var(--color-slate-800);
   border-radius: 6px;
-  border: 2px solid #0a101d;
+  border: 2px solid var(--background);
 }
-::-webkit-scrollbar-thumb:hover { background: #2e384c; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-slate-700); }
 
 /* ── Print — the forensic report must survive being exported to PDF ─────── */
 @media print {
@@ -341,6 +471,114 @@ body {
     color: #0f172a !important;
     backdrop-filter: none !important;
   }
-  .grid-bg, .aurora { background-image: none !important; }
+  .grid-bg, .aurora, .console-grid, .lp-hero-grid { background-image: none !important; }
   @page { margin: 16mm; }
 }
+
+/* ============================================================================
+   HOME PAGE — orbs, wave ring, always-dark bands
+   ========================================================================= */
+
+/* Sections that stay navy in both themes (hero, CTA band). Re-declares the
+   dark neutral scale so `text-white` / `text-slate-400` read light-on-dark. */
+.force-dark {
+  color-scheme: dark;
+  --color-slate-300: #a7b5c9;
+  --color-slate-400: #8496b0;
+  --color-slate-500: #637594;
+  --color-slate-700: #2a3f5f;
+  --color-slate-800: #19304f;
+  --color-white: #ffffff;
+  --color-indigo-300: #84b4f6;
+  --color-indigo-400: #4c93ee;
+  color: #fff;
+}
+
+.hero-navy {
+  background:
+    radial-gradient(ellipse 60% 70% at 75% 45%, rgba(12, 107, 216, 0.22), transparent 70%),
+    linear-gradient(180deg, #010814 0%, #011a3a 55%, #003a7d 100%);
+}
+.cta-navy {
+  background:
+    radial-gradient(ellipse 50% 80% at 20% 60%, rgba(97, 243, 147, 0.08), transparent 70%),
+    linear-gradient(120deg, #011325 0%, #001c38 50%, #0a3d78 100%);
+}
+
+/* Small glossy "button" orb: brushed-metal rim, dark glass core, glowing icon. */
+.orb {
+  position: absolute;
+  width: var(--s, 64px);
+  height: var(--s, 64px);
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 32% 24%, #ffffff 0%, #eef2f6 30%, #b9c3ce 66%, #7e8a98 100%);
+  box-shadow: 0 14px 30px -8px rgba(0, 0, 0, 0.6), inset 0 -5px 10px rgba(0, 0, 0, 0.22), inset 0 3px 6px rgba(255, 255, 255, 0.9);
+  transform: translate(-50%, -50%);
+  animation: orb-float 6s ease-in-out infinite;
+}
+.orb-core {
+  width: 66%;
+  height: 66%;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  color: #61f393;
+  background: radial-gradient(circle at 50% 30%, #17385a 0%, #061527 62%, #020a14 100%);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.85), 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+.orb-core svg { filter: drop-shadow(0 0 6px rgba(97, 243, 147, 0.85)); }
+@keyframes orb-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -8px; }
+}
+
+/* Large device orb used as the image on each feature section. */
+.device {
+  position: relative;
+  width: min(360px, 78vw);
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+.device-shadow {
+  position: absolute; left: 12%; right: 12%; bottom: -2%; height: 12%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(1, 19, 37, 0.35), transparent 70%);
+  filter: blur(6px);
+}
+.dark .device-shadow { background: radial-gradient(ellipse, rgba(0, 0, 0, 0.7), transparent 70%); }
+.device-ball {
+  position: absolute; inset: 6%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 22%, #ffffff 0%, #f1f4f7 28%, #c9d1da 60%, #8b96a3 88%, #6c7785 100%);
+  box-shadow: inset -18px -24px 40px rgba(1, 19, 37, 0.28), inset 14px 16px 30px rgba(255, 255, 255, 0.9), 0 30px 60px -20px rgba(1, 19, 37, 0.45);
+  animation: orb-float 7s ease-in-out infinite;
+}
+.device-screen {
+  position: absolute; left: 50%; top: 50%;
+  width: 46%; aspect-ratio: 1;
+  translate: -38% -50%;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  color: #61f393;
+  background: radial-gradient(circle at 50% 35%, #1a3e63 0%, #06182c 60%, #010912 100%);
+  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.85), 0 0 0 7px rgba(1, 19, 37, 0.15), inset 0 6px 18px rgba(0, 0, 0, 0.9);
+}
+.device-screen svg { filter: drop-shadow(0 0 10px rgba(97, 243, 147, 0.9)); }
+.device-ring {
+  position: absolute; inset: -4%;
+  border-radius: 50%;
+  border: 1px dashed rgba(12, 107, 216, 0.25);
+  animation: spin-slow 40s linear infinite;
+}
+@keyframes spin-slow { to { rotate: 360deg; } }
+
+/* Hero wave ring: many thin ellipses breathing slightly out of phase. */
+.wave-ring ellipse { transform-box: fill-box; transform-origin: center; animation: wave-breathe 9s ease-in-out infinite; }
+@keyframes wave-breathe {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(6deg) scale(1.03); }
+}
+.force-dark .pill-primary { background: #fff; color: #001c38; border-color: #fff; }
+.force-dark .pill-primary:hover { background: #e4eaf2; }

@@ -12,7 +12,13 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { BarChart3, Gauge, PieChart as PieIcon, TrendingUp } from "lucide-react";
+import {
+  BarChart3,
+  Gauge,
+  PieChart as PieIcon,
+  TrendingUp,
+  BarChart3 as BarChart3Icon,
+} from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -38,6 +44,7 @@ import {
 } from "@/app/components/Primitives";
 import { Button } from "@/app/components/ui/button";
 import { useCases, useStats } from "@/app/hooks/use-cases";
+import { riskColour, verdictFromRisk } from "@/app/lib/analysis";
 import { VERDICT, type Case, type CaseStatus } from "@/app/shared/schema";
 
 // GET /cases caps page_size at 100; asking for more returns 422 and left
@@ -102,6 +109,7 @@ export default function AnalyticsPage() {
     <AppShell width="wide">
       <PageHeader
         eyebrow="Reporting"
+        icon={BarChart3Icon}
         title="Analytics"
         description={`Aggregate view across ${cases.length} case${cases.length === 1 ? "" : "s"} in the archive.`}
       />
@@ -118,7 +126,7 @@ export default function AnalyticsPage() {
           label="Mean risk score"
           value={`${meanRisk.toFixed(1)}%`}
           icon={Gauge}
-          tone={meanRisk >= 65 ? "bad" : meanRisk <= 35 ? "good" : "warn"}
+          tone={verdictFromRisk(meanRisk) === "manipulated" ? "bad" : verdictFromRisk(meanRisk) === "authentic" ? "good" : "warn"}
           loading={statsLoading}
           hint="Across every settled case"
         />
@@ -146,7 +154,7 @@ export default function AnalyticsPage() {
             description="Analytics fill in once cases start settling. Run your first scan to seed the archive."
             action={
               <Link href="/forensics">
-                <Button className="bg-indigo-600 text-white hover:bg-indigo-500">Run a scan</Button>
+                <Button className="bg-indigo-600 text-snow hover:bg-indigo-500">Run a scan</Button>
               </Link>
             }
           />
@@ -188,7 +196,7 @@ export default function AnalyticsPage() {
                         {riskHistogram.map((b) => (
                           <Cell
                             key={b.band}
-                            fill={b.mid >= 65 ? "#f87171" : b.mid <= 35 ? "#34d399" : "#fbbf24"}
+                            fill={riskColour(b.mid)}
                           />
                         ))}
                       </Bar>

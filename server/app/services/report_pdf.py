@@ -104,6 +104,18 @@ def _styles() -> dict:
     }
 
 
+def _agreement_text(evidence: dict) -> str:
+    """How many checkpoints agree with the fused verdict.
+
+    Replaces the old "Engine confidence 100%" line: the fitted heads report a
+    fixed 1.0 that is a usable/not-usable flag, not a measured certainty.
+    """
+    a = evidence.get("agreement") if isinstance(evidence, dict) else None
+    if isinstance(a, dict) and a.get("total"):
+        return f"Checkpoint agreement {a.get('agree', 0)}/{a['total']}"
+    return "Checkpoint agreement —"
+
+
 def _esc(value) -> str:
     """Paragraph text is parsed as mini-HTML, so anything user-supplied — a
     case title, a filename — has to be escaped or an stray '&' aborts the
@@ -208,10 +220,7 @@ def _verdict_block(case: dict, summary: dict | None, st: dict, width: float) -> 
         Paragraph("SYNTHETIC LIKELIHOOD", st["small"]),
         Paragraph("<b>—</b>" if missing_score else f"<b>{score_text}</b>",
                   ParagraphStyle("r", parent=st["title"], fontSize=20, leading=23)),
-        Paragraph(
-            "Engine confidence "
-            + (f"{conf * 100:.0f}%" if isinstance(conf, (int, float)) else "—"),
-            st["small"]),
+        Paragraph(_agreement_text(evidence), st["small"]),
     ]
 
     t = Table([[left, right]], colWidths=[width * 0.62, width * 0.38])

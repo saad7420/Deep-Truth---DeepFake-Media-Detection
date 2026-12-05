@@ -1,107 +1,147 @@
 "use client";
 
 /* ============================================================================
-   DEEP TRUTH — SIGN IN
+   DEEP TRUTH — SIGN IN / CREATE ACCOUNT
    ----------------------------------------------------------------------------
-   The analysis service has no auth layer, and this page says so plainly rather
-   than staging a password field that validates nothing. What it collects is
-   attribution: a name and email stamped onto the cases you open, so an
-   investigation can be traced back to a person.
+   Split layout: a navy brand panel on the left, the form on the right.
+   Accounts are real (server/app/routers/auth.py): every upload needs one, and
+   new accounts start on the Free plan. `?mode=signup` opens the create-account
+   form; `?next=/path` is where to go afterwards.
    ========================================================================= */
 
-import { useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Info, Shield } from "lucide-react";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowRight, Eye, EyeOff, Globe, Loader2, ShieldCheck, Sparkles, Zap } from "lucide-react";
 
-import { Button } from "@/app/components/ui/button";
-import { Input } from "@/app/components/ui/input";
+import { Brand } from "@/app/components/Navigation";
+import { ThemeToggle } from "@/app/components/Theme";
 import { useAuth } from "@/app/hooks/use-auth";
-import { cn } from "@/app/lib/utils";
-import type { Operator } from "@/app/hooks/use-auth";
 
-const ROLES: { id: Operator["role"]; label: string; blurb: string; clearance: string }[] = [
-  { id: "analyst", label: "Analyst", blurb: "Run scans and read reports", clearance: "CLASS-B" },
-  { id: "investigator", label: "Investigator", blurb: "Full case archive and exports", clearance: "CLASS-A" },
-  { id: "admin", label: "Administrator", blurb: "Plus system configuration", clearance: "CLASS-S" },
+const FEATURES = [
+  { icon: ShieldCheck, t: "Privacy-first processing", d: "Files are analysed on your own server — never sent to a third party." },
+  { icon: Zap, t: "Explainable results", d: "Risk score, verdict band and how many checkpoints agree." },
+  { icon: Globe, t: "Built to stop deception", d: "Image, video and voice detection in one console." },
 ];
 
+const inputCls =
+  "h-14 w-full rounded-xl border border-slate-800 bg-slate-900 px-5 text-[15px] text-white placeholder:text-slate-600 transition-colors focus:border-indigo-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/15";
+
 export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginInner />
+    </Suspense>
+  );
+}
+
+function safeNext(raw: string | null) {
+  // Only same-site paths — never an absolute URL from the query string.
+  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/dashboard";
+}
+
+function LoginInner() {
   const router = useRouter();
-  const { signIn } = useAuth();
+  const params = useSearchParams();
+  const { signIn, signUp } = useAuth();
+  const next = safeNext(params.get("next"));
 
-  const [name, setName] = useState("");
+  const [mode, setMode] = useState<"signin" | "signup">(params.get("mode") === "signup" ? "signup" : "signin");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<Operator["role"]>("investigator");
+  const [first, setFirst] = useState("");
+  const [last, setLast] = useState("");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const signup = mode === "signup";
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const mail = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return setError("Enter a valid email address.");
+    if (signup && password.length < 8) return setError("Use at least 8 characters for your password.");
+    if (!password) return setError("Enter your password.");
 
-    if (!name.trim()) return setError("Enter the name that should appear on your cases.");
-    if (!email.trim() || !email.includes("@")) return setError("Enter a valid email address.");
+    setBusy(true);
+    setError(null);
+    try {
+      if (signup) await signUp({ email: mail, password, firstName: first.trim() || undefined, lastName: last.trim() || undefined });
+      else await signIn(mail, password);
+      router.replace(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
+      setBusy(false);
+    }
+  }
 
-    signIn({
-      name: name.trim(),
-      email: email.trim(),
-      role,
-      clearance: ROLES.find((r) => r.id === role)!.clearance,
-    });
-    router.push("/dashboard");
+  function switchMode(m: "signin" | "signup") {
+    setMode(m);
+    setError(null);
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 px-4 py-12">
-      <div className="grid-bg pointer-events-none absolute inset-0 opacity-40" />
-      <div className="aurora pointer-events-none absolute inset-0" />
+    <div className="grid min-h-screen grid-cols-1 bg-slate-950 lg:grid-cols-[46%_54%]">
+      {/* ── Brand panel ───────────────────────────────────────────────────── */}
+      <aside className="force-dark relative hidden flex-col overflow-hidden bg-[#020b17] px-14 py-12 lg:flex">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse 55% 40% at 70% 22%, rgba(12,107,216,0.32), transparent 70%), radial-gradient(ellipse 80% 55% at 0% 100%, rgba(12,107,216,0.28), transparent 70%)",
+          }}
+        />
+        <div className="relative">
+          <Brand />
+        </div>
 
-      <div className="animate-fade-up relative w-full max-w-md">
-        <Link
-          href="/"
-          className="mb-8 inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-slate-500 transition-colors hover:text-white"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to overview
-        </Link>
+        <div className="relative my-auto max-w-xl py-16">
+          <h1 className="text-[2.75rem] font-bold leading-[1.1] tracking-[-0.03em] text-white xl:text-5xl">
+            Detect AI-generated content with confidence
+          </h1>
+          <p className="mt-6 text-lg leading-relaxed text-slate-400">
+            Run checks on voice, images and video — and export a forensic report for every case.
+          </p>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-7 backdrop-blur-xl">
-          <div className="mb-7 flex items-center gap-3">
-            <div className="glow-brand flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-500/40 bg-indigo-600/20">
-              <Shield className="h-6 w-6 text-indigo-400" />
-            </div>
+          <ul className="mt-14 space-y-7">
+            {FEATURES.map((f) => (
+              <li key={f.t} className="flex items-start gap-5">
+                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.06]">
+                  <f.icon className="h-6 w-6 text-slate-300" strokeWidth={1.6} />
+                </span>
+                <span className="pt-1.5">
+                  <span className="block text-lg font-semibold text-white">{f.t}</span>
+                  <span className="mt-1 block text-[15px] text-slate-400">{f.d}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <p className="relative text-sm text-slate-500">© 2026 Deep Truth. All rights reserved.</p>
+      </aside>
+
+      {/* ── Form ──────────────────────────────────────────────────────────── */}
+      <main className="relative flex flex-col px-5 py-8 sm:px-10">
+        <div className="flex items-center justify-between lg:justify-end">
+          <Brand className="lg:hidden" />
+          <ThemeToggle />
+        </div>
+
+        <div className="animate-fade-up mx-auto my-auto w-full max-w-[540px] py-12">
+          <h2 className="text-4xl font-bold tracking-[-0.03em] text-white">
+            {signup ? "Create your free account" : "Welcome back"}
+          </h2>
+          <p className="mt-3 text-lg text-slate-400">
+            {signup ? "Get 50 free detections every month. No card required." : "Sign in to analyse media and see your cases."}
+          </p>
+
+          <form onSubmit={submit} className="mt-10 space-y-6" noValidate>
             <div>
-              <h1 className="font-display text-lg font-bold tracking-wide text-white">
-                Access the console
-              </h1>
-              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate-500">
-                Deep Truth defense system
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={submit} className="space-y-5">
-            <div className="space-y-1.5">
-              <label htmlFor="name" className="eyebrow block">
-                Your name
-              </label>
-              <Input
-                id="name"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setError(null);
-                }}
-                placeholder="Ramish Naseer"
-                autoComplete="name"
-                className="h-11 border-slate-800 bg-slate-950 text-sm text-white placeholder:text-slate-600 focus-visible:ring-indigo-500"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="email" className="eyebrow block">
+              <label htmlFor="email" className="mb-2.5 block text-base font-semibold text-slate-200">
                 Email
               </label>
-              <Input
+              <input
                 id="email"
                 type="email"
                 value={email}
@@ -109,80 +149,101 @@ export default function LoginPage() {
                   setEmail(e.target.value);
                   setError(null);
                 }}
-                placeholder="analyst@example.com"
+                placeholder="you@example.com"
                 autoComplete="email"
-                className="h-11 border-slate-800 bg-slate-950 text-sm text-white placeholder:text-slate-600 focus-visible:ring-indigo-500"
+                autoFocus
+                className={inputCls}
               />
             </div>
 
-            <fieldset className="space-y-2">
-              <legend className="eyebrow mb-2">Role</legend>
-              <div className="space-y-2">
-                {ROLES.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => setRole(r.id)}
-                    aria-pressed={role === r.id}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-colors",
-                      role === r.id
-                        ? "border-indigo-500/40 bg-indigo-600/15"
-                        : "border-slate-800 bg-slate-950 hover:border-slate-700",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-                        role === r.id ? "border-indigo-500" : "border-slate-700",
-                      )}
-                    >
-                      {role === r.id && <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium text-white">{r.label}</span>
-                      <span className="block text-xs text-slate-500">{r.blurb}</span>
-                    </span>
-                    <span className="shrink-0 font-mono text-[10px] tracking-wider text-slate-600">
-                      {r.clearance}
-                    </span>
-                  </button>
-                ))}
+            {signup && (
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="first" className="mb-2.5 block text-base font-semibold text-slate-200">
+                    First name
+                  </label>
+                  <input id="first" value={first} onChange={(e) => setFirst(e.target.value)} placeholder="John" autoComplete="given-name" className={inputCls} />
+                  <p className="mt-2 text-sm text-slate-500">Optional</p>
+                </div>
+                <div>
+                  <label htmlFor="last" className="mb-2.5 block text-base font-semibold text-slate-200">
+                    Last name
+                  </label>
+                  <input id="last" value={last} onChange={(e) => setLast(e.target.value)} placeholder="Doe" autoComplete="family-name" className={inputCls} />
+                  <p className="mt-2 text-sm text-slate-500">Optional</p>
+                </div>
               </div>
-            </fieldset>
+            )}
+
+            <div>
+              <label htmlFor="password" className="mb-2.5 block text-base font-semibold text-slate-200">
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  id="password"
+                  type={show ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder={signup ? "Create a password" : "Your password"}
+                  autoComplete={signup ? "new-password" : "current-password"}
+                  className={`${inputCls} pr-14`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShow((v) => !v)}
+                  aria-label={show ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-slate-500 hover:text-white"
+                >
+                  {show ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
+              </div>
+              {signup && <p className="mt-2 text-sm text-slate-500">At least 8 characters</p>}
+            </div>
 
             {error && (
-              <p className="rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+              <p role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-300">
                 {error}
               </p>
             )}
 
-            <Button
+            <button
               type="submit"
-              className="glow-brand h-11 w-full bg-indigo-600 text-white hover:bg-indigo-500"
+              disabled={busy}
+              className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 text-base font-semibold text-snow transition-colors hover:bg-indigo-500 disabled:opacity-60"
             >
-              Enter console
-              <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
+              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
+              {signup ? "Create account" : "Sign in"}
+              {!busy && <ArrowRight className="h-5 w-5" />}
+            </button>
           </form>
 
-          <div className="mt-6 flex gap-2.5 rounded-lg border border-slate-800 bg-slate-950 p-3">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
-            <p className="text-[11px] leading-relaxed text-slate-500">
-              There&apos;s no password because the analysis service doesn&apos;t authenticate. These
-              details are kept in this browser and attached to the cases you open, so a report can
-              be traced back to whoever ran it.
-            </p>
-          </div>
-        </div>
+          {signup && (
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4" /> No credit card required
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles className="h-4 w-4" /> 50 free detections/month
+              </span>
+            </div>
+          )}
 
-        <p className="mt-5 text-center text-xs text-slate-600">
-          Just want to try it?{" "}
-          <Link href="/forensics" className="text-indigo-400 underline-offset-4 hover:underline">
-            Skip and analyse a file
-          </Link>
-        </p>
-      </div>
+          <p className="mt-8 text-center text-base text-slate-400">
+            {signup ? "Already have an account? " : "New to Deep Truth? "}
+            <button
+              type="button"
+              onClick={() => switchMode(signup ? "signin" : "signup")}
+              className="font-semibold text-indigo-400 hover:text-indigo-300"
+            >
+              {signup ? "Sign in" : "Create a free account"}
+            </button>
+          </p>
+        </div>
+      </main>
     </div>
   );
 }

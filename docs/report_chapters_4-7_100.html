@@ -1,0 +1,925 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Deep Truth – Chapters 4 to 7 (100% submission)</title><style>
+body{font-family:'Times New Roman',serif;font-size:12pt;line-height:1.5;max-width:920px;margin:30px auto;color:#000;background:#fff}
+h1{font-size:18pt;margin-top:44px}h2{font-size:14pt;margin-top:30px}h3{font-size:12pt;margin-top:22px}h4{font-size:12pt;font-style:italic}
+table{border-collapse:collapse;width:100%;margin:8px 0 16px;font-size:10.5pt}
+th,td{border:1px solid #000;padding:4px 6px;vertical-align:top;text-align:left}th{background:#d9d9d9}
+.cap{margin:18px 0 2px;font-weight:bold}.pend{background:#fff2a8}.fig{border:2px dashed #b59f00;background:#fffbe0;padding:40px 10px;text-align:center;margin:10px 0}
+pre{font-family:Consolas,'Courier New',monospace;font-size:9.5pt;background:#f3f3f3;border:1px solid #999;padding:6px 8px;white-space:pre-wrap}
+code{font-family:Consolas,'Courier New',monospace;font-size:10.5pt}.new{font-style:italic;color:#444}
+</style></head><body>
+
+<p class="pend"><b>Note to the authors (delete before submission):</b> this file keeps every heading, table and figure of Chapters 4–7 of the 60% report, updated to the system as it now runs. Yellow boxes are screenshots you must paste. All numbers come from the code, the checkpoint files, or the PowerShell evidence run in <code>docs\test-evidence\2026-12-04_21-04-50\</code>. Copy the content into the Word report (Select All → Copy → Paste keeps the tables). If you re-run <code>scripts\run_tests.ps1</code> before submitting, update the date and counts.</p>
+
+<!-- ===================================================================== -->
+<h1>4. Chapter 4: Implementation</h1>
+
+<p>This chapter explains how Deep Truth was built. It follows the order of the pipeline: the methodology and the core algorithms, the training of the detection models and how well they performed, the security measures, the external libraries and services we relied on, the user interfaces, and finally the environment in which the system runs. We have not included source code. Where the logic matters, we describe it in pseudocode.</p>
+
+<p>Since the 60% report the implementation changed in five important ways, and this chapter describes the system as it runs now:</p>
+<ul>
+<li>the eight image checkpoints are now combined by a trained <b>XGBoost head</b> instead of a hand-written weighting rule;</li>
+<li>audio is analysed by a <b>bank of four WavLM-Large checkpoints</b> with a trained head, instead of one model with a fixed threshold;</li>
+<li>a video with sound is judged by a trained <b>audio-visual (AV) fusion head</b>, which at 60% was listed as missing;</li>
+<li>long media is analysed in up to <b>four 4-second windows</b> instead of a single clip of 16 frames or 4 seconds of audio;</li>
+<li>a structured code evaluation found fourteen defects. All were fixed and each has a regression test (Section 5.5).</li>
+</ul>
+
+<p>Deep Truth applies several techniques from deep learning and cyber security. The table below summarizes them, so the reader knows what to expect in the sections that follow.</p>
+
+<p class="cap">Table 9: Techniques used in the implementation</p>
+<table><thead><tr><th>Module</th><th>Technique / model</th><th>Purpose</th></tr></thead><tbody>
+<tr><td>Image detection (Module 7)</td><td>Vision Transformer ViT-B/16 fine-tuned with LoRA adapters; eight checkpoints</td><td>Classify an image as authentic or AI-generated / manipulated</td></tr>
+<tr><td>Video detection (Module 7)</td><td>ViViT video transformer with LoRA adapters; six checkpoints; MTCNN face detection</td><td>Classify a video from up to four windows of 16 sampled frames each</td></tr>
+<tr><td>Audio detection (Module 6)</td><td>Four WavLM-Large speech transformers, each with a small classification head, trained on four different spoofing datasets</td><td>Classify speech as genuine or synthetic</td></tr>
+<tr><td>Noise analysis (Module 8)</td><td>SRM high-pass filters, 45 noise statistics, small neural network (MLP)</td><td>Supporting forensic signal for images and video frames; never changes a verdict</td></tr>
+<tr><td>Explainability (Module 7)</td><td>Grad-CAM adapted to a Vision Transformer; per-checkpoint score chart; checkpoint agreement count</td><td>Show which regions of an image influenced the verdict, and how many models agree with it</td></tr>
+<tr><td>Fusion (Module 9)</td><td>Trained fusion heads: XGBoost (image), standardised logistic regression (audio; video without sound), 8-component Gaussian model (audio-visual)</td><td>Turn several model scores into one verdict, and for video with sound say whether the picture, the voice or both look edited</td></tr>
+<tr><td>Orchestration (Module 5)</td><td>Celery task queue on Redis, retries with jittered back-off, result cache keyed by SHA-256</td><td>Run heavy analysis in the background and reuse earlier results</td></tr>
+<tr><td>Security (Module 3)</td><td>Content-signature checks, safe file naming, protective HTTP headers, SSRF protection, Redis sliding-window rate limiting, server-verified URL cache</td><td>Keep unsafe files, hostile content and abusive clients out</td></tr>
+</tbody></table>
+
+<h2>4.1 Project Methodology &amp; Algorithms</h2>
+
+<h3>4.1.1 Project Methodology (Step-by-Step Approach)</h3>
+<p>The implementation of Deep Truth followed the steps below. After the 60% review we added one more iteration, evaluation and remediation, in which we checked the code against this report, reproduced every suspected bug with an automated test, fixed it, and kept the test as a permanent regression check (Section 5.5).</p>
+
+<h4>1. Data Collection</h4>
+<ul>
+<li><b>What:</b> Labelled real and fake media in three forms: face-swap and generated videos, AI-generated and real images, and genuine and spoofed speech recordings.</li>
+<li><b>How:</b> Public research datasets were downloaded and used for training, listed in Table 10. Video clips were taken in capped, balanced subsets so that training stayed within our compute budget. For audio, one model was first trained on ASVspoof 2019 LA and then used as the starting point for four specialised checkpoints, one per spoofing dataset.</li>
+<li><b>Why:</b> A detector can only recognize the kinds of fakes it has seen, so we combined datasets that cover different generation methods: classic face swaps, newer diffusion images, text-to-speech and voice conversion, and speech recorded "in the wild".</li>
+</ul>
+
+<p class="cap">Table 10: Datasets used to train the detection models</p>
+<table><thead><tr><th>Modality</th><th>Model / checkpoint</th><th>Dataset</th><th>Size used for training (where recorded)</th></tr></thead><tbody>
+<tr><td>Video</td><td>celebdf_v2</td><td>Celeb-DF v2</td><td>590 real, 5,639 fake clips (full dataset)</td></tr>
+<tr><td>Video</td><td>ffpp</td><td>FaceForensics++ (c23, four manipulation methods)</td><td>1,000 real, 4,000 fake clips</td></tr>
+<tr><td>Video</td><td>dfdc</td><td>Deepfake Detection Challenge (sample)</td><td>2,500 real, 2,500 fake clips</td></tr>
+<tr><td>Video</td><td>wilddeepfake</td><td>WildDeepfake</td><td>1,500 real, 1,500 fake clips</td></tr>
+<tr><td>Video</td><td>deeperforensics</td><td>DeeperForensics-1.0</td><td>Not recorded</td></tr>
+<tr><td>Video</td><td>genvideo</td><td>GenVideo-100K (AI-generated video)</td><td>2,500 real, 2,500 fake clips</td></tr>
+<tr><td>Image</td><td>genimage</td><td>GenImage</td><td>About 10,800 training and 1,000 validation images</td></tr>
+<tr><td>Image</td><td>mscocoai</td><td>MS-COCO AI</td><td>About 42,000 training and 9,000 validation images</td></tr>
+<tr><td>Image</td><td>wildrf</td><td>WildRF</td><td>About 400 validation images (training size not recorded)</td></tr>
+<tr><td>Image</td><td>commforensics, ntire, dff, ffpp, ffpp_facecrop</td><td>Community Forensics, NTIRE 2026, DeepFakeFace, FaceForensics++ frames</td><td>Not recorded</td></tr>
+<tr><td>Audio (warm start)</td><td>WavLM-Large base model for the four audio checkpoints</td><td>ASVspoof 2019 Logical Access</td><td>25,380 training clips (2,580 genuine, 22,800 spoofed); 24,844 development clips</td></tr>
+<tr><td>Audio</td><td>asvspoof2021df</td><td>ASVspoof 2021 Deepfake</td><td>Not recorded</td></tr>
+<tr><td>Audio</td><td>wavefake</td><td>WaveFake</td><td>Not recorded</td></tr>
+<tr><td>Audio</td><td>in-the-wild</td><td>In-the-Wild (Müller et al.)</td><td>Not recorded</td></tr>
+<tr><td>Audio</td><td>the-fake-or-real-dataset</td><td>Fake-or-Real (FoR)</td><td>Not recorded</td></tr>
+<tr><td>Fusion heads</td><td>image, audio, video and AV heads</td><td>Outputs (logit margins) of the checkpoints above on held-out clips</td><td>Not recorded in the released head files</td></tr>
+<tr><td>SRM</td><td>SRM classifier</td><td>CASIA v2.0 image tampering</td><td>32,166 training images (19,155 authentic, 13,011 tampered); 5,676 validation images</td></tr>
+</tbody></table>
+
+<h4>2. Data Preprocessing</h4>
+<ul>
+<li><b>Missing Values:</b> A submitted file is rejected if it is empty, too small to be real media, over the size limit, or if its first bytes do not match a supported media format. A video whose soundtrack cannot be decoded is no longer rejected: the error is recorded and the video is analysed on its frames alone, and the report says so. An audio file with no usable soundtrack is reported as an error instead of being guessed.</li>
+<li><b>Duplicates:</b> Training splits are made by identity: all clips derived from the same source person or video go into the same split, so a model is never tested on a face it has already seen. At run time, a SHA-256 hash of the uploaded bytes identifies duplicates, and a repeat upload is answered from the cache.</li>
+<li><b>Normalization:</b> Media is cut into at most four 4-second windows spread across the clip. For video, 16 frames are sampled from each window, resized to 224 × 224 and normalised with the pre-trained model's mean and standard deviation. Audio is converted by FFmpeg to 16 kHz mono, and the same windows are taken from the soundtrack (64,000 samples each, zero-padded at the end of a short clip). When the audio and video durations differ by more than 0.5 seconds, each stream gets its own windows over its own length, so a short soundtrack no longer shortens the video analysis. Images are resized to 224 × 224 with bicubic interpolation. During training, videos were randomly flipped, brightened or darkened by up to 15%, and given light Gaussian noise so the models cope better with compression.</li>
+<li><b>Class imbalance:</b> Audio training data has many more spoofed clips than genuine ones (nine to one in ASVspoof 2019), so the audio models were trained with a class-weighted loss. The fusion heads were fitted to balance recall across categories rather than overall accuracy.</li>
+</ul>
+
+<h4>3. Feature Extraction &amp; Selection</h4>
+<ul>
+<li><b>What:</b> The key inputs the models use are 16 frames per video window, the cropped face region, 224 × 224 image patches, the speech waveform at 16 kHz, and 45 noise statistics per image (SRM). The fusion heads use a second level of features: the <i>logit margin</i> of each checkpoint (its score for "fake" minus its score for "real"), summarised per clip as the mean and the peak over the windows.</li>
+<li><b>How (frames and faces):</b> The window preprocessor selects 16 frames spread across each window, using fast seeking so cost does not grow with clip length. For face-based checkpoints, MTCNN finds faces in each frame and crops them with a 30% margin (for images, the largest face is used). The whole-frame model (genvideo) uses the centre-cropped full frame.</li>
+<li><b>How (learned features):</b> The transformers split each input into patches (ViT and ViViT) or process the waveform with convolution and attention layers (WavLM), and learn their own features. Only small LoRA adapters (image and video) or the top six layers plus a classification head (audio) are trained; the rest of the large pre-trained backbones stay frozen.</li>
+<li><b>How (margins):</b> Margins keep more information than a thresholded probability: a model that is very sure gives a large margin, while two probabilities of 0.99 and 0.9999 look the same on a chart. Each fusion head reads 9 image features (8 margins plus a face flag), 8 audio features (4 checkpoints × mean/peak), 12 video features (6 × mean/peak) or 20 audio-visual features.</li>
+<li><b>How (noise statistics):</b> A bank of five high-pass filters is applied to the image and 45 statistics of the filtered residual are computed. These form the input of a small neural network (45 → 32 → 16 → 2). Feature selection was not needed, because the transformers learn their own features, the 45 noise statistics are all used, and every checkpoint margin is an input of its fusion head.</li>
+</ul>
+
+<h4>4. Model Training</h4>
+<ul>
+<li><b>Algorithm(s):</b> ViT-B/16 with LoRA for images, ViViT-B/16×2 with LoRA for video, WavLM-Large with a 1024 → 256 → 64 → 2 head for audio, an MLP for SRM features, and four fusion heads (XGBoost for image, logistic regression for audio and video, a Gaussian class model for audio-visual).</li>
+<li><b>Training:</b> Video data used an identity-aware 70% / 15% / 15% train / validation / test split. Models were checked after every epoch using validation AUC (image, video) or equal error rate (audio), and the best checkpoint was kept. Training stopped early after two epochs without improvement, or when AUC reached 0.97. The fusion heads were then fitted on the checkpoints' outputs for held-out clips, and each head's decision cut-off was chosen so that the worst-recognised category is recognised as well as possible.</li>
+<li><b>Why:</b> Pre-trained transformers already understand images, video and speech well. LoRA lets us adapt each one to a new dataset while training only a few million parameters, which is what made it possible to train 18 specialised checkpoints on a single 24 GB GPU. Having one checkpoint per dataset gives the system several independent opinions; a trained head learns how much to trust each of them, which a hand-written rule could not do (Section 5.5 shows the effect on the same test image).</li>
+</ul>
+
+<h4>5. Advanced Techniques</h4>
+<ul>
+<li><b>NLP:</b> Not used. Deep Truth analyses images, video and audio, not text.</li>
+<li><b>Blockchain:</b> Not used. Tamper evidence for each case comes from storing the SHA-256 hash of the evidence and recording it in the PDF report.</li>
+<li><b>Computer Vision:</b> Face detection with MTCNN, patch-based transformers for images and video, and Grad-CAM heat maps. Grad-CAM is hooked on the layer-norm in front of the last attention block, because at the output of the last block the patch tokens no longer influence the classification and the map would be empty.</li>
+<li><b>Speech processing:</b> Four WavLM checkpoints each score every audio window. Their margins, not their probabilities, go into a trained logistic head. The single-model calibration of the 60% version (mapping the 0.00028 threshold to 0.5) is no longer used.</li>
+<li><b>Ensembling:</b> Each modality combines its checkpoints with its own trained head, and video cases combine frames and soundtrack in an audio-visual fusion step (Algorithm 2). Every head's output is centred on its trained cut-off, so 0.5 is the head's own decision point. The output is a decision index, not a calibrated probability, which is why the console shows "checkpoint agreement" instead of a confidence percentage.</li>
+<li><b>Asynchronous processing:</b> Analysis does not run in the web server. A Redis-backed Celery queue hands each job to a worker, retries temporary failures, and caches finished verdicts.</li>
+</ul>
+
+<h4>6. Deployment</h4>
+<ul>
+<li><b>What:</b> A FastAPI backend, a Next.js web console and a Chrome extension (see Sections 4.5 and 4.6), plus a PowerShell test runner that reproduces the evidence in Chapter 5.</li>
+<li><b>How:</b> Locally, as four cooperating processes: Redis, the API, an analysis worker and the web console. They are started from VS Code or from the command line (<code>docs/RUN.md</code>).</li>
+<li><b>Why:</b> A user can check media from the page they are viewing, and an analyst can review cases and download a PDF report.</li>
+</ul>
+
+<h3>4.1.2 Algorithm</h3>
+<p>We document the three algorithms that carry the core logic of the system: the image fusion that turns eight model scores into one verdict, the audio-visual fusion that decides a video's verdict, and the submission procedure that enforces the system's business rules before any model is run. Because the 100% version adds windowed sampling, per-modality heads, a single banding rule and a hardened worker, those are documented in the same table.</p>
+
+<p class="cap">Table 4.3: Core algorithms</p>
+<table><thead><tr><th>Algorithm Name</th><th>Details</th></tr></thead><tbody>
+<tr><td><b>ImageEnsembleDecision</b><br>(AI / classification)</td><td><b>Input:</b> Margins: logit margin from each of the 8 image checkpoints; FaceDetected: whether MTCNN found a face<br><b>Output:</b> Fake score, verdict band, checkpoint agreement
+<pre>1:  procedure ImageEnsembleDecision(Margins, FaceDetected)
+2:    X &lt;- [m_genimage, m_mscocoai, m_wildrf, m_commforensics, m_ntire,
+3:          m_dff, m_ffpp, (m_ffpp_facecrop if FaceDetected else 0),
+4:          FaceDetected]                                   // 9 features
+5:    if any value of X is not finite then reject
+6:    Score &lt;- XGBoost(X)                // 100 trees, checkpoints/ensembles/image.xgb.json
+7:    Agree &lt;- number of checkpoints on the same side of 0.5 as Score
+8:    return Score, Band(Score), Agree / 8
+9:  end procedure</pre>
+Changed since 60%: the AUC-weighted means and the max_alarm / blend_50_50 / weighted_80_20 policies were replaced by a trained head, and the 1 − 2σ "confidence" (which had become a fixed 1.0) was replaced by the agreement count.</td></tr>
+
+<tr><td><b>AudioVisualFusion</b><br>(Business rule / AI)</td><td><b>Input:</b> Visual: per-window margins of the 6 video checkpoints; Audio: per-window margins of the 4 audio checkpoints; both on a shared timeline<br><b>Output:</b> Fused score, the most likely category (original, audio edited, video edited, both edited), deciding stream
+<pre>1:  procedure AudioVisualFusion(Visual, Audio)
+2:    if Audio is missing, failed to decode, or the timelines differ by &gt; 0.5 s then
+3:      return VideoHead(Visual) with note "based on the video frames only"
+4:    end if
+5:    X &lt;- mean and peak margin of every checkpoint      // 20 features
+6:    for each category C in {00 original, 01, 10, 11}:  // audio / video edited
+7:      L_C &lt;- log of the mean density of X under C's Gaussian components
+8:    end for                                           // 8 components in total
+9:    Raw &lt;- log( mean(exp(L_01), exp(L_10), exp(L_11)) ) - L_00   // edited vs original
+10:   Fused &lt;- sigmoid(Raw - 0.0292)                   // centred on the trained cut-off
+11:   Type &lt;- argmax over C of L_C
+12:   return Fused, Type, audio score, video score
+13: end procedure</pre>
+Changed since 60%: at 60% the frames and the soundtrack were scored separately and "the audio verdict does not change it". The reliability weights (1.0 / 0.25) and the 0.35 / 0.65 bands are no longer used.</td></tr>
+
+<tr><td><b>MediaSubmission</b><br>(Business rule)</td><td><b>Input:</b> Request: media type, an uploaded file or a media URL, title, notes<br><b>Output:</b> A case that is queued or already finished, or a rejection with a reason
+<pre>1:  procedure MediaSubmission(Request)
+2:    if Title is blank or longer than 200 characters, or Notes &gt; 5,000 then reject 422
+3:    if MediaType not in {image, video, audio} then reject 400
+4:    if not exactly one of File, MediaUrl then reject 400
+5:    if the queue broker is unreachable then reject 503
+6:    if File is given then
+7:      if content type not allowed then reject 422
+8:      read File in 1 MB chunks; if it passes 500 MB then stop and reject 413
+9:      if the first bytes do not match MediaType then reject 422
+10:     store it as &lt;random id&gt;&lt;extension of the DETECTED format&gt;
+11:     Hash &lt;- SHA-256(File); Cached &lt;- Cache.lookup(MediaType, Hash)
+12:   else
+13:     if scheme not in {http, https} or any resolved address is not public then reject 400
+14:     Hash, Cached &lt;- Cache.lookup via normalised URL
+15:   end if
+16:   Case &lt;- create case with status "processing"
+17:   if Cached then
+18:     copy the stored verdict rows into Case; mark job "cached"; return Case
+19:   else
+20:     publish an analysis job to the queue; mark job "queued"; return Case
+21:   end if
+22: end procedure</pre>
+Worker: on a temporary failure retry up to 3 times with exponential back-off and jitter; on a permanent failure (missing file, unknown type, case deleted) fail at once. A URL is added to the cache index only after the server itself downloaded the bytes from it.</td></tr>
+
+<tr><td><b>WindowSampling</b> <span class="new">(new)</span><br>(Preprocessing)</td><td><b>Input:</b> media file. <b>Output:</b> window start times for video and audio, 16 frames per window, 64,000 audio samples per window.
+<pre>1: Dv &lt;- video duration; Da &lt;- audio duration
+2: Starts(D) = up to 4 evenly spaced starts in [0, max(0, D - 4)]
+3: if both exist and |Dv - Da| &lt;= 0.5 s then Sv &lt;- Sa &lt;- Starts(min(Dv, Da))
+4: else Sv &lt;- Starts(Dv); Sa &lt;- Starts(Da)        // each stream on its own length
+5: if the audio cannot be decoded and video is wanted then record the error, continue
+6: for each start in Sv: 16 evenly spaced frames from [start, start + 4 s), MTCNN crop
+7: for each start in Sa: 4 s of audio, zero-padded at the end</pre></td></tr>
+
+<tr><td><b>ModalityHead</b> <span class="new">(new)</span><br>(AI, audio or silent video)</td><td><pre>1: for each checkpoint k: f[k_mean] &lt;- mean margin over windows; f[k_peak] &lt;- max
+2: Raw &lt;- ((f - mu) / sigma) . w + b              // standardised logistic regression
+3: Score &lt;- sigmoid(Raw - Cutoff)                 // audio 0.362, video 0.481
+4: return Score, Band(Score)</pre></td></tr>
+
+<tr><td><b>Band</b> <span class="new">(new)</span><br>(Business rule)</td><td>One rule shared by the server, the console, the extension and the PDF (at 60% the console used 35/65):
+<pre>Score x 100 &gt;= 75  -&gt; manipulated   "Highly likely manipulated"
+Score x 100 &gt;= 60  -&gt; manipulated   "Likely manipulated"
+Score x 100 &gt;= 50  -&gt; inconclusive  "Weak evidence of manipulation"
+otherwise         -&gt; authentic     "Likely authentic"
+not a number      -&gt; inconclusive  "No usable score"</pre></td></tr>
+
+<tr><td><b>WorkerJob</b> <span class="new">(new)</span><br>(Reliability)</td><td><pre>1: if the case no longer exists then fail at once (no inference)
+2: preflight: every checkpoint the modality's head needs is on disk, else name the missing ones
+3: URL job: reuse the file an earlier attempt already downloaded, otherwise fetch it
+4: run the engine; permanent errors fail at once; others retry, up to 3 attempts,
+   delay = random between 5 s and min(10 s x 2^(attempt-1), 300 s)
+5: write the verdict in one transaction; write nothing if the case was deleted meanwhile
+6: cache the verdict only if an engine produced a usable score</pre></td></tr>
+</tbody></table>
+
+<h2>4.2 Training Results &amp; Model Evaluation</h2>
+<p><b>Dataset used.</b> The datasets, their sizes and the preprocessing applied are given in Table 10 and in the preprocessing step of Section 4.1.1.</p>
+
+<p class="cap">Table 4.4: Training setup</p>
+<table><thead><tr><th>Model family</th><th>Base model</th><th>Method</th><th>Settings</th><th>Platform</th></tr></thead><tbody>
+<tr><td>Video (6 checkpoints)</td><td>google/vivit-b-16x2-kinetics400 (about 88 M parameters)</td><td>LoRA on the query, key and value layers; mixed precision</td><td>Rank 16, alpha 32, dropout 0.05; 16 frames of 224 × 224; batch 8 with 2 gradient-accumulation steps (effective 16); AdamW, learning rate 5e-4, weight decay 0.01; cosine schedule; up to 25 epochs with early stopping (patience 2); seed 42</td><td>GPU virtual machine (script tuned for an NVIDIA L4, 24 GB)</td></tr>
+<tr><td>Image (8 checkpoints)</td><td>google/vit-base-patch16-224-in21k</td><td>LoRA on the query, key, value and dense layers, trained with the Hugging Face Trainer</td><td>Rank 16, alpha 32, dropout 0.1; batch 32; 5 epochs (10 for WildRF); best checkpoint chosen by validation AUC</td><td>GPU virtual machine</td></tr>
+<tr><td>Audio (4 checkpoints)</td><td>microsoft/wavlm-large</td><td>Last 6 transformer layers unfrozen plus a new classification head; warm-started from the ASVspoof 2019 LA model, then fine-tuned on each dataset</td><td>Head 1024 → 256 → 64 → 2; 4-second clips at 16 kHz; batch 8 with 2 accumulation steps; learning rate 1e-5 (backbone) and 5e-4 (head); class-weighted loss; best epoch chosen by validation EER (epochs 4–7)</td><td>GPU virtual machine (Kaggle)</td></tr>
+<tr><td>Fusion heads (4)</td><td>None</td><td>XGBoost (image, 100 trees); standardised logistic regression (audio, video); Gaussian class model with 8 components (audio-visual)</td><td>Fitted on checkpoint margins for held-out clips; cut-offs chosen to maximise the worst category's recall</td><td>CPU</td></tr>
+<tr><td>SRM</td><td>None (small MLP trained from scratch)</td><td>Supervised classification on noise statistics</td><td>Input 45; hidden 32 and 16; 40 epochs (under 1 minute)</td><td>CPU</td></tr>
+</tbody></table>
+
+<p><b>Performance metrics.</b> We report the metrics that were saved during training. Validation metrics come from data that resembles the training data, so they describe how well a model learned its own dataset, not how it performs on new kinds of media. Measurements on media we collected ourselves are given in Chapter 5.</p>
+
+<p class="cap">Table 4.5: Validation metrics recorded during training</p>
+<table><thead><tr><th>Model</th><th>Accuracy</th><th>AUC / EER</th><th>Precision / Recall / F1</th><th>Notes</th></tr></thead><tbody>
+<tr><td>Image – genimage</td><td>82.1%</td><td>AUC 0.949</td><td>0.758 / 0.943 / 0.840</td><td>Best epoch chosen by AUC (epoch 3); validation set of about 1,000 images</td></tr>
+<tr><td>Image – mscocoai</td><td>95.9%</td><td>AUC 0.996</td><td>0.997 / 0.954 / 0.975</td><td>Best at epoch 5; validation set of about 9,000 images</td></tr>
+<tr><td>Image – wildrf</td><td>91.7%</td><td>AUC 0.971</td><td>0.946 / 0.884 / 0.914</td><td>Best at epoch 10; small validation set (about 400 images)</td></tr>
+<tr><td>Image – commforensics, ntire, dff, ffpp, ffpp_facecrop</td><td>Not recorded</td><td>Not recorded</td><td>Not recorded</td><td>Training logs were not kept</td></tr>
+<tr><td>Video – six checkpoints</td><td>Not recorded</td><td>Not recorded</td><td>Not recorded</td><td>Training logs were not kept</td></tr>
+<tr><td>Audio – asvspoof2021df</td><td>Not recorded</td><td>EER 1.24% (epoch 7)</td><td>Not recorded</td><td rowspan="4">From each checkpoint's <code>metadata.json</code>. Each model's own threshold is far below 0.5 (for example 0.0007) because of class imbalance; the fusion head works on margins, so it does not depend on these thresholds</td></tr>
+<tr><td>Audio – wavefake</td><td>Not recorded</td><td>EER 2.11% (epoch 6)</td><td>Not recorded</td></tr>
+<tr><td>Audio – in-the-wild</td><td>Not recorded</td><td>EER 1.07% (epoch 6)</td><td>Not recorded</td></tr>
+<tr><td>Audio – the-fake-or-real-dataset</td><td>Not recorded</td><td>EER 0.09% (epoch 4)</td><td>Not recorded</td></tr>
+<tr><td>Audio and video modality heads</td><td colspan="2">Mean per-category balanced accuracy 0.719; worst-category recall 0.416</td><td>Not recorded</td><td>Development split (<code>modality_heads.json</code>)</td></tr>
+<tr><td>Audio-visual fusion head</td><td colspan="2">Mean per-category balanced accuracy 0.796; worst-category recall 0.588</td><td>Not recorded</td><td>Development split (<code>av_gaussian.json</code>)</td></tr>
+<tr><td>SRM classifier</td><td>Not recorded</td><td>Validation EER 35.6%</td><td>Not recorded</td><td>Retrained since 60% (was 34.2%); weak signal, kept as supporting evidence that never moves a verdict</td></tr>
+</tbody></table>
+
+<p>The audio models' own decision thresholds are very small (for example 0.0007 for in-the-wild). That happens because the training data contains many more spoofed clips than genuine ones, which pushes the raw scores towards zero. At 60% the system corrected this with a two-part linear map so that the single model's threshold became 0.5. That map is no longer used. The four checkpoints' <i>margins</i> go into a trained head, and the head's output is centred on its own cut-off (0.362 for audio). The head learns each checkpoint's normal range. The in-the-wild and fake-or-real checkpoints usually give margins around −10 and −22 on real speech, so a margin of −3 from them is unusual even though it is still a probability of about 0.05. This is why the audio head can disagree with the probabilities shown on the chart (Section 5.6).</p>
+
+<div class="fig">Figure 4.1: Validation AUC, accuracy and loss per epoch for the three image checkpoints that have training logs<br><i>(same figure as in the 60% report)</i></div>
+
+<p>F1 is calculated from the recorded precision and recall as 2 × P × R / (P + R).</p>
+<p><b>Confusion matrices and ROC curves.</b> These were not saved during training for any model, so we can't reproduce them from stored results. We plan to compute them on a held-out labelled test set (see Chapter 6).</p>
+<p><b>How the results relate to the objectives.</b> The image models learned their own datasets well (AUC 0.95–0.996), and the four audio checkpoints reach equal error rates between 0.09% and 2.11% on their own data, which supports BO-2. The fusion heads reach a mean balanced accuracy of 0.72 (single modality) and 0.80 (audio-visual) on their development split, but the worst category is still recognised only 42–59% of the time. The video checkpoints have no recorded metrics. Chapter 5 shows that the trained image head fixed the wrong image verdict from the 60% test media, and that detection accuracy on media outside the training data is still the weakest part of the system.</p>
+
+<p class="cap">Table 4.6: How the implementation supports the project objectives</p>
+<table><thead><tr><th>Objective</th><th>What was implemented</th><th>Status</th></tr></thead><tbody>
+<tr><td>BO-1 One-click verification in the browser</td><td>Chrome extension that finds media on a page, submits it and shows a badge and popup</td><td>Implemented; type-checked and built by the automated test run (Section 5.8); browser walkthrough recorded by hand (Functional Testing 5)</td></tr>
+<tr><td>BO-2 High-precision multi-model detection</td><td>Eight image, six video, four audio and one SRM model, each modality combined by a trained head</td><td>Partly met: strong validation figures; on our own known-origin media 2 of 3 case verdicts were correct, against 1 of 3 at 60% (Section 5.2)</td></tr>
+<tr><td>BO-3 Lower video latency</td><td>At most 4 windows × 16 frames instead of every frame, background workers and a result cache</td><td>Partly met: minutes on CPU, not seconds; repeat media answered immediately</td></tr>
+<tr><td>BO-4 Accessible tool</td><td>Runs on an ordinary PC with open-source software and no paid API</td><td>Met</td></tr>
+<tr><td>BO-5 Dashboard with visual evidence</td><td>Case report, per-checkpoint breakdown, checkpoint agreement, image artifact maps, PDF report</td><td>Mostly met: no audio spectrogram view yet</td></tr>
+<tr><td>BO-6 Scalable backend</td><td>Queue, parallel workers, retries, caching, rate limiting</td><td>Partly met: not load-tested</td></tr>
+<tr><td>BO-7 Multi-model fusion</td><td>Trained heads per modality and an audio-visual head that names the manipulation type, with a video-only fallback</td><td>Met (new since 60%); accuracy gain measured only on development data</td></tr>
+<tr><td>BO-8 Privacy</td><td>Hashing, validation, no third-party calls</td><td>Not met: uploads are stored on disk</td></tr>
+<tr><td>BO-9 Colour-coded verdicts</td><td>One banding rule for authentic, inconclusive and manipulated, used by the console, extension and PDF</td><td>Met (the console's 35/65 bands were aligned with the server's 50/60)</td></tr>
+</tbody></table>
+
+<h2>4.3 Security Techniques</h2>
+<p>Deep Truth accepts files and links from strangers and runs expensive jobs for them, so most of its security work is at the gateway. The measures below are implemented; the weaknesses that remain are listed at the end. Rows marked <i>(new)</i> were added after the code evaluation described in Section 5.5.</p>
+
+<p class="cap">Table 4.7: Security techniques</p>
+<table><thead><tr><th>Area</th><th>Technique</th><th>How it is applied</th></tr></thead><tbody>
+<tr><td>Input validation</td><td>File-signature checking</td><td>The first bytes of every upload and download are compared with the known signatures of JPEG, PNG, WebP, BMP, TIFF, MP4, MOV, AVI, WebM, MKV, MP3, WAV, FLAC, OGG and M4A. A ZIP file renamed .jpg is refused. The declared content type, size limit (500 MB), minimum size, title length (1–200 characters) and notes length (5,000) are also checked.</td></tr>
+<tr><td>Resource abuse <i>(new)</i></td><td>Streamed size limit</td><td>An upload is read in 1 MB chunks and refused with HTTP 413 as soon as it passes the limit, so a very large file is never held in memory whole.</td></tr>
+<tr><td>Stored XSS prevention <i>(new)</i></td><td>Safe file naming and protective headers</td><td>A stored file is named with a random id and the extension of its <i>detected</i> format, never the client's filename, so an image uploaded as <i>x.html</i> cannot be served back as a web page. Every response carries <code>X-Content-Type-Options: nosniff</code>; evidence files also carry <code>Content-Security-Policy: default-src 'none'; sandbox</code>.</td></tr>
+<tr><td>Attack prevention (SSRF)</td><td>Safe server-side download</td><td>Only http and https are allowed. Every address the host name resolves to must be public, so localhost, private networks and the cloud metadata address are refused. Redirects are followed manually and re-checked at each step. Downloads have a size cap, a timeout, and an optional host allowlist.</td></tr>
+<tr><td>Cache integrity <i>(new)</i></td><td>Server-verified URL index</td><td>A page URL is linked to a verdict only when the server downloaded the bytes from it. A client's <code>source_url</code> is recorded on the job but never indexed, so nobody can attach a verdict to someone else's URL.</td></tr>
+<tr><td>Attack prevention (abuse)</td><td>Rate limiting</td><td>A sliding-window limiter in Redis, run as one atomic script, allows 10 uploads, 60 changes and 300 reads per minute per client, and 5 open event streams. A rejected client receives HTTP 429 with a Retry-After header.</td></tr>
+<tr><td>Attack prevention (XSS and injection)</td><td>Escaping and parameterised queries</td><td>All database access uses parameterised SQL. User text placed in the PDF report is escaped before layout. The web console renders text through React, which escapes by default.</td></tr>
+<tr><td>Safe deserialisation</td><td>JSON-only task messages</td><td>Celery accepts JSON only, so a message cannot make a worker run pickled code.</td></tr>
+<tr><td>Cross-origin access</td><td>CORS policy</td><td>Allowed origins are configurable, and browser-extension origins are matched by pattern.</td></tr>
+<tr><td>Data integrity</td><td>SHA-256 content hashing, chain of custody, enforced foreign keys <i>(fixed)</i></td><td>Each case records the SHA-256 of the evidence, the worker that analysed it, and the model versions and thresholds, and these appear in the PDF report while the job record is still available (the queue keeps it for 24 hours). Foreign keys are now switched on for every database connection, so deleting a case also deletes its results; leftover rows from older versions are removed at start-up. A verdict is written in one transaction, and nothing is written if the case was deleted during analysis.</td></tr>
+<tr><td>Encryption</td><td>Not implemented in this version</td><td>No data is encrypted by the application itself (no AES or RSA). Integrity is protected with SHA-256 hashes. Encrypted transport (HTTPS/TLS) is required by SEC-2 and is planned for deployment behind a reverse proxy.</td></tr>
+<tr><td>Authentication</td><td>Operator profile (JWT planned)</td><td>The console stores an operator name and email locally so that cases can be attributed. There is not yet a server-side login.</td></tr>
+</tbody></table>
+
+<p><b>Known limitations.</b> The API has no authentication, so any client that can reach it can read, edit or delete any case, and uploaded evidence is served from a public folder (now safely, as images, video and audio only). The verdict of a case can also be edited through the API; an automated test records this behaviour so that it cannot be overlooked. Uploaded files are stored on disk instead of being kept only in memory, which does not satisfy requirement SEC-1. These are the first items in the future-work plan (Chapter 6): JWT-based login with per-case ownership, a read-only verdict with an audit log, and authorised access to evidence files.</p>
+
+<h2>4.4 External APIs/SDKs</h2>
+<p>Deep Truth does not call paid online services: all analysis runs on our own server. It depends on the open-source libraries and platform interfaces in Table 4.8. The versions are those installed on the test machine and recorded by the evidence run.</p>
+
+<p class="cap">Table 4.8: Details of APIs and SDKs used in the project</p>
+<table><thead><tr><th>Name and version</th><th>Description</th><th>Purpose of usage</th><th>Where it is used</th></tr></thead><tbody>
+<tr><td>Hugging Face Transformers 4.57.6</td><td>Library of pre-trained transformer models</td><td>Loads ViT-B/16, ViViT and WavLM-Large and runs inference</td><td>inferencers/image.py, video.py, wavlm_bank.py; train_pipeline/deeptruth_train.py</td></tr>
+<tr><td>PEFT 0.19.0</td><td>Parameter-efficient fine-tuning (LoRA)</td><td>Trains and loads the LoRA adapters of the 14 image and video checkpoints</td><td>inferencers/image.py, video.py; training script</td></tr>
+<tr><td>PyTorch 2.13.0 (CPU build)</td><td>Deep-learning framework</td><td>Runs every neural network</td><td>All inferencers and the training script</td></tr>
+<tr><td>XGBoost 3.2.0 <i>(new)</i></td><td>Gradient-boosted trees</td><td>Image fusion head</td><td>fitted_heads.py</td></tr>
+<tr><td>NumPy 1.26, SciPy 1.15.3, scikit-learn 1.7.2 <i>(new use)</i></td><td>Numerical libraries</td><td>Logistic and Gaussian fusion heads, window features</td><td>fitted_heads.py, pipeline.py</td></tr>
+<tr><td>facenet-pytorch 2.5.3 (MTCNN)</td><td>Face detector</td><td>Finds and crops faces for the face-based checkpoints</td><td>preprocessors/image.py, windows.py</td></tr>
+<tr><td>FFmpeg / ffprobe 8.1.1</td><td>Audio and video toolkit</td><td>Probes files, extracts a 16 kHz mono soundtrack, decodes frames; generates the test clips</td><td>demux.py, preprocessors/, tests/</td></tr>
+<tr><td>OpenCV 4.11, Pillow 10.2, SoundFile 0.12</td><td>Image, signal and audio libraries</td><td>Resizing, SRM filtering, reading audio</td><td>preprocessors/, inferencers/srm.py</td></tr>
+<tr><td>FastAPI 0.141.1 and Uvicorn 0.53.0</td><td>Asynchronous web framework and server</td><td>REST API for cases, uploads, queue status and reports; security headers</td><td>server/app/routers/cases.py, queue.py, health.py; core.py</td></tr>
+<tr><td>Celery 5.6.3</td><td>Distributed task queue</td><td>Runs analysis jobs in worker processes, with retries</td><td>server/app/queue/tasks.py, celery_app.py</td></tr>
+<tr><td>Redis server 7 and redis-py 8.1.0</td><td>In-memory data store and Python client</td><td>Job queue, job state, result cache, rate limiting, event stream</td><td>server/app/queue/, security/ratelimit.py</td></tr>
+<tr><td>httpx 0.28.1</td><td>HTTP client</td><td>Safe server-side download of media from a URL</td><td>server/app/security/urlfetch.py</td></tr>
+<tr><td>SQLite with aiosqlite 0.22.1</td><td>Embedded database and async driver</td><td>Stores cases and analysis results</td><td>server/app/database.py</td></tr>
+<tr><td>ReportLab 5.0.0</td><td>PDF generation library</td><td>Builds the downloadable forensic report</td><td>server/app/services/report_pdf.py</td></tr>
+<tr><td>Next.js 16, React 19.2.3, TanStack Query 5, Recharts 3, Zod 4, Tailwind CSS 4</td><td>Web front-end stack</td><td>Web console, charts, data fetching, input validation, styling</td><td>client/app/</td></tr>
+<tr><td>Chrome Extension APIs (Manifest V3) and esbuild 0.20</td><td>Browser extension platform and bundler</td><td>Content script, popup, service worker, storage, alarms</td><td>extension/</td></tr>
+<tr><td>pytest 9.1.1, fakeredis 2.40, FastAPI TestClient, TypeScript 5, ESLint 9 <i>(new)</i></td><td>Testing and static-analysis tools</td><td>Automated tests with an in-memory Redis; type-checking and lint of the console and extension</td><td>tests/, scripts/run_tests.ps1</td></tr>
+</tbody></table>
+
+<h2>4.5 User Interface</h2>
+<p>Deep Truth has two user interfaces: a web console for analysts and a Chrome extension for everyday users. The screens below are the main ones. For each one, run the project (see docs/RUN.md), take a screenshot, and paste it where the yellow box is. Three things changed on screen since the 60% version:</p>
+<ul>
+<li>the verdict colours now follow the same 50/60 bands as the server, so a 62% case is red everywhere, not amber;</li>
+<li>the case report and the PDF show <b>checkpoint agreement</b> (for example "4/8 checkpoints agree") instead of a fixed "engine confidence 100%";</li>
+<li>when a video's soundtrack could not be used, the report says the verdict is based on the video frames only.</li>
+</ul>
+
+<h3>4.5.1 Landing Page</h3>
+<div class="fig">Figure 4.2: Landing Page</div>
+<h3>4.5.2 Sign-in Screen</h3>
+<div class="fig">Figure 4.3: Sign-in Screen</div>
+
+<h3>4.5.3 Dashboard</h3>
+<p>A summary of the system: the number of cases, how many were judged authentic, manipulated or are still processing, the average risk score (now over finished verdicts only, so cases still processing or failed no longer pull it down), a list of recent cases and a system status panel that shows whether the engine and a worker are online.</p>
+<div class="fig">Figure 4.4: Dashboard</div>
+
+<h3>4.5.4 New Analysis (Forensic Lab)</h3>
+<p>The page where an analyst submits evidence. A file can be dragged in or chosen, and the modality is selected. Scans in progress are shown with live job state (queued, running, retrying, finished) delivered through server-sent events, so no manual refresh is needed.</p>
+<div class="fig">Figure 4.5: New Analysis (Forensic Lab)</div>
+
+<h3>4.5.5 Case Archive</h3>
+<p>A searchable, filterable list of all cases with media type, status and risk score. A case can be opened or deleted from here. Deleting a case now also removes its analysis results.</p>
+<div class="fig">Figure 4.6: Case Archive</div>
+
+<h3>4.5.6 Case Detail and Analysis Report</h3>
+<p>The verdict for one case: the evidence preview, the colour-coded verdict and risk score with its band label, the per-checkpoint breakdown, the checkpoint agreement, the fusion explanation (for a video with sound: the audio and video scores, or a note that only the frames were used), supplementary signals such as SRM, and the artifact map for images. A button downloads the same case as a PDF.</p>
+<div class="fig">Figure 4.7: Case Detail and Analysis Report (use the AI image case, which has an artifact map)</div>
+
+<h3>4.5.7 Analytics</h3>
+<p>Charts of the risk-score distribution and the mix of media types across all cases. The distribution uses the same three colour bands as every other screen.</p>
+<div class="fig">Figure 4.8: Analytics</div>
+
+<h3>4.5.8 Browser Extension</h3>
+<p>The extension finds images, videos and audio on a web page and lets the user check one with a single click. It shows a colour-coded badge on the media and a popup with the verdict, checkpoint agreement and scan history. Verdicts of Authentic, Suspicious and Manipulated use different colours so a non-technical user can read them at a glance.</p>
+<div class="fig">Figure 4.9: Browser Extension</div>
+
+<h2>4.6 Deployment</h2>
+<p>Deep Truth was developed, tested and demonstrated on a single Windows computer. It runs as four cooperating processes, which VS Code can start together (Terminal → Run Build Task). The model training was done separately on cloud GPU virtual machines, and only the resulting checkpoints were copied to the application folder.</p>
+
+<p class="cap">Table 4.9: Deployment environment</p>
+<table><thead><tr><th>Component</th><th>Technology and version</th><th>Role</th></tr></thead><tbody>
+<tr><td>Operating system and hardware</td><td>Windows 10 Pro; CPU only (no GPU)</td><td>Development, testing and demonstration machine</td></tr>
+<tr><td>Language runtimes</td><td>Python 3.10.11; Node.js 22.20</td><td>Backend and pipeline; web console and extension build</td></tr>
+<tr><td>API server</td><td>FastAPI 0.141.1 on Uvicorn 0.53.0, port 8000</td><td>REST API, static evidence files with protective headers, server-sent events</td></tr>
+<tr><td>Task queue</td><td>Celery 5.6.3, solo pool, queue "analysis"</td><td>Runs the models in a worker process</td></tr>
+<tr><td>Broker and cache</td><td>Redis on port 6379 (in-memory stand-in during development and testing)</td><td>Queue, job state, result cache, rate limiter</td></tr>
+<tr><td>Database</td><td>SQLite in WAL mode with foreign keys enforced (forensics.db)</td><td>Cases and analysis results</td></tr>
+<tr><td>Web console</td><td>Next.js 16 development server, port 3000</td><td>Analyst interface</td></tr>
+<tr><td>Browser extension</td><td>Chrome Manifest V3, loaded as an unpacked extension</td><td>One-click verification on web pages</td></tr>
+<tr><td>Model storage</td><td>checkpoints/ folder: 8 image adapters, 6 video adapters, 4 audio models, one SRM model, and the fusion heads (image.xgb.json, modality_heads.json, av_gaussian.json)</td><td>Weights loaded by the worker</td></tr>
+<tr><td>Test harness <i>(new)</i></td><td>PowerShell 5.1 script <code>scripts\run_tests.ps1</code></td><td>One command that reproduces the automated evidence of Chapter 5</td></tr>
+<tr><td>Training platform</td><td>Cloud GPU virtual machines (NVIDIA L4, 24 GB; Kaggle for audio)</td><td>Fine-tuning of the checkpoints</td></tr>
+</tbody></table>
+
+<p><b>Behaviour on this configuration.</b> Because the machine has no GPU, an image takes about 60 to 75 seconds and a video with sound about 500 to 850 seconds to analyse (Section 5.6), which is slower than the 5–15 seconds targeted in requirement PER-1. The worker also reloads the models for every job: we kept that because keeping six ViViT and four WavLM-Large models in memory at once does not fit comfortably on this machine, and we did not want to trade correctness for speed. Repeated submissions are answered immediately from the cache. Only one worker should run per machine, as each one loads its own copy of the models.</p>
+<p><b>Differences from the original design.</b> The architecture chapter specifies PostgreSQL, production-grade Redis and HTTPS hosting. In this version, SQLite and a development Redis are used, which keeps the system easy to run for evaluation. Moving to PostgreSQL, a managed Redis, GPU workers and HTTPS is part of the future work in Chapter 6.</p>
+
+<!-- ===================================================================== -->
+<h1>5. Chapter 5: Testing and Evaluation</h1>
+
+<p>Once Deep Truth was running end to end, we spent time trying to break it. This chapter records what we tested, how we tested it, and what happened, including the cases where the system did not behave the way we hoped. We followed the four levels asked for in the template: unit testing of individual functions, functional testing of what a user or the browser extension can reach through the API, business rules testing with decision tables, and integration testing of the modules working together. Because Deep Truth is also a machine learning system, we added a section that evaluates the detection models themselves, and for the 100% submission a section on the defects we found and fixed.</p>
+
+<p>All tests were run on a development computer with no GPU (Windows 10, Python 3.10, PyTorch CPU build) against the real code of the project. Unlike the 60% stage, <b>every automated test is now stored in the repository</b> (<code>tests/</code>) and is run with one PowerShell command, so an examiner can reproduce every result in this chapter:</p>
+<pre>powershell -ExecutionPolicy Bypass -File scripts\run_tests.ps1             # all automated checks (about 6 minutes)
+powershell -ExecutionPolicy Bypass -File scripts\run_tests.ps1 -EndToEnd   # + the real models on the TEST media</pre>
+<p>Each run writes a dated folder under <code>docs\test-evidence\</code> with the full console log, a JUnit XML file with one entry per test, the model results, and a PASS/FAIL summary (Section 5.8). The backend tests use a temporary database, a temporary upload folder and an in-memory Redis, so no real case data is touched. Where a test checks the software around the models, the neural networks are replaced by small fakes; the real models are tested separately (Functional Testing 4 and Section 5.6), because there a wrong answer tells us about model quality rather than a software defect.</p>
+
+<p>In total, <b>94 automated tests</b> were run (59 unit, 21 functional and 14 integration), and <b>all of them passed</b>. This includes the seven original tests for the SRM noise filters and three tests of the released fusion heads. The console and the extension also passed a TypeScript type-check, the console passed ESLint with zero errors and zero warnings, and the extension bundle built successfully.</p>
+
+<p class="cap">Table 5.0: Test inventory</p>
+<table><thead><tr><th>File</th><th>Tests</th><th>What it covers</th></tr></thead><tbody>
+<tr><td>tests/test_report_tables.py</td><td>32</td><td>The test tables of this chapter, one test per table or row (UT1–UT6, FT2, FT3, IT1, IT2)</td></tr>
+<tr><td>tests/test_api_security.py</td><td>13</td><td>Submission validation, stored-XSS protection, size limit, SSRF, title limit</td></tr>
+<tr><td>tests/test_data_integrity.py</td><td>6</td><td>Cascade delete, orphan purge, statistics, cache poisoning, verdict override</td></tr>
+<tr><td>tests/test_worker.py</td><td>7</td><td>Deleted cases, retry reuse, checkpoint preflight, back-off</td></tr>
+<tr><td>tests/test_pipeline_windows.py</td><td>7</td><td>Window sampling, audio failure, audio-visual fallback (real FFmpeg clips and real MTCNN)</td></tr>
+<tr><td>tests/test_verdicts.py</td><td>19</td><td>Verdict bands, fusion helpers, checkpoint agreement, PDF</td></tr>
+<tr><td>tests/test_original_suites.py</td><td>10</td><td>The original 7 SRM-filter tests and 3 fitted-head tests</td></tr>
+<tr><td><b>Total</b></td><td><b>94</b></td><td>plus 2 type-checks, 1 lint and 1 build, and the model runs</td></tr>
+</tbody></table>
+
+<h2>5.1 Unit Testing</h2>
+<p>The unit tests call individual Python functions from the backend and the pipeline directly, give them known inputs, and compare the output with what the design says should happen. We concentrated on the functions that protect the system (validation and URL checking) and the functions that decide the verdict (banding, fusion heads and agreement), because a mistake in either would silently produce a wrong or unsafe result. The test that covers each table is named in its heading.</p>
+
+<h4>Unit Testing 1: validate_signature() – checking that an upload really is the media type it claims to be <span class="new">(test_ut1_validate_signature)</span></h4>
+<p><b>Testing Objective:</b> To make sure the gateway looks at the file's actual bytes and not only at the label the client sends (FR4.1: unsupported formats must be rejected).</p>
+<table><thead><tr><th>No.</th><th>Test case / Test script</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th></tr></thead><tbody>
+<tr><td>1</td><td>Call validate_signature() with real JPEG bytes</td><td>Bytes FF D8 FF E0 + padding, media_type = image</td><td>Accepted (returns None)</td><td>None – accepted</td></tr>
+<tr><td>2</td><td>Call with a ZIP archive pretending to be an image</td><td>Bytes 50 4B 03 04 ..., media_type = image</td><td>Rejected with a message that the contents match no supported format</td><td>Rejected: "This file's contents do not match any supported media format…"</td></tr>
+<tr><td>3</td><td>Call with an MP4 submitted as an image</td><td>ftyp mp42 header, media_type = image</td><td>Rejected, and the message names the real format</td><td>Rejected: "This file is an MP4 video, but it was submitted as image. Resubmit it with media_type=video."</td></tr>
+<tr><td>4</td><td>Call with an empty file</td><td>b"" (zero bytes)</td><td>Rejected</td><td>Rejected: contents do not match any supported format</td></tr>
+</tbody></table>
+
+<h4>Unit Testing 2: normalise_url() and content_hash() – building cache keys <span class="new">(test_ut2_cache_keys)</span></h4>
+<p><b>Testing Objective:</b> To make sure the same picture seen through different links produces the same cache key, and that links with no lasting meaning are never cached (FR5.2, PER-5).</p>
+<table><thead><tr><th>No.</th><th>Test case / Test script</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th></tr></thead><tbody>
+<tr><td>1</td><td>Call normalise_url() with tracking parameters, mixed case and a fragment</td><td>https://Example.com/a.jpg?utm_source=x&amp;b=2&amp;a=1#top</td><td>https://example.com/a.jpg?a=1&amp;b=2</td><td>https://example.com/a.jpg?a=1&amp;b=2</td></tr>
+<tr><td>2</td><td>Call normalise_url() with a blob: URL</td><td>blob:https://x.com/abc</td><td>None (no meaning outside that page)</td><td>None</td></tr>
+<tr><td>3</td><td>Call normalise_url() with an empty string</td><td>""</td><td>None</td><td>None</td></tr>
+<tr><td>4</td><td>Call content_hash() on a small input</td><td>b"abc"</td><td>Full 64-character SHA-256 digest</td><td>64 hexadecimal characters</td></tr>
+</tbody></table>
+
+<h4>Unit Testing 3: validate_url() – protecting the server-side download from internal addresses <span class="new">(test_ut3_validate_url)</span></h4>
+<p><b>Testing Objective:</b> When the extension asks the server to download media, the server must refuse addresses that belong to its own machine or network (SEC-3, FE-1 of Module 4).</p>
+<table><thead><tr><th>No.</th><th>Test case / Test script</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th></tr></thead><tbody>
+<tr><td>1</td><td>Call validate_url() with a non-web scheme</td><td>ftp://example.com/a.mp4</td><td>Rejected</td><td>Rejected</td></tr>
+<tr><td>2</td><td>Call validate_url() with the local machine</td><td>http://127.0.0.1:6379/</td><td>Rejected</td><td>Rejected</td></tr>
+<tr><td>3</td><td>Call validate_url() with the cloud metadata address</td><td>http://169.254.169.254/latest/meta-data</td><td>Rejected</td><td>Rejected</td></tr>
+<tr><td>4</td><td>Call validate_url() with a private network address</td><td>http://10.0.0.5/a.jpg</td><td>Rejected</td><td>Rejected</td></tr>
+<tr><td>5</td><td>Call validate_url() with a public address</td><td>http://8.8.8.8/a.jpg</td><td>Accepted</td><td>Accepted</td></tr>
+</tbody></table>
+
+<h4>Unit Testing 4: verdict banding and file validation <span class="new">(test_ut4_status_bands, test_ut4_validate_file, test_server_fallback_bands_agree_with_fitted_heads, test_bug5_console_bands_match_the_server)</span></h4>
+<p><b>Testing Objective:</b> To check that a probability of being fake is turned into the right colour-coded verdict (USE-2, FR9.2), that the server and the console use the same bands, and that the size and type limits are enforced. At 60% the bands were 35/65; they are now 50/60 everywhere, so the expected results of rows 2–5 changed.</p>
+<table><thead><tr><th>No.</th><th>Test case / Test script</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th></tr></thead><tbody>
+<tr><td>1</td><td>Call _status() with a high probability</td><td>P(fake) = 0.70</td><td>manipulated</td><td>manipulated</td></tr>
+<tr><td>2</td><td>Call _status() exactly on the upper boundary</td><td>P(fake) = 0.60</td><td>manipulated</td><td>manipulated</td></tr>
+<tr><td>3</td><td>Call _status() in the weak-evidence band</td><td>P(fake) = 0.55</td><td>inconclusive</td><td>inconclusive</td></tr>
+<tr><td>4</td><td>Call _status() exactly on the lower boundary</td><td>P(fake) = 0.50</td><td>inconclusive</td><td>inconclusive</td></tr>
+<tr><td>5</td><td>Call _status() just below the lower boundary</td><td>P(fake) = 0.4999</td><td>authentic</td><td>authentic</td></tr>
+<tr><td>6</td><td>Call _status() with a low probability</td><td>P(fake) = 0.10</td><td>authentic</td><td>authentic</td></tr>
+<tr><td>7</td><td>Compare _status() with the fitted heads' score_verdict() for 10 scores from 0 to 1</td><td>0, 0.3, 0.4999, 0.5, 0.55, 0.5999, 0.6, 0.62, 0.75, 1.0</td><td>Same verdict for every score</td><td>Same verdict for all 10 (on the old 35/65 code, 4 of 10 differed)</td></tr>
+<tr><td>8</td><td>Read the console's verdict constants</td><td>analysis.ts, schema.ts</td><td>manipulated 60, authentic 50</td><td>60 / 50 (was 65 / 35)</td></tr>
+<tr><td>9</td><td>Call validate_file() with a type that is not allowed</td><td>image/gif declared as image</td><td>Error message listing allowed types</td><td>"File type 'image/gif' is not allowed for image. Allowed: image/jpeg, image/png…"</td></tr>
+<tr><td>10</td><td>Call validate_file() with a file over the limit</td><td>video/mp4, 600 MB</td><td>Error: file too large</td><td>"File too large (629.1 MB). Max is 500 MB."</td></tr>
+<tr><td>11</td><td>Call validate_file() with a normal file</td><td>image/jpeg, 1 MB</td><td>No error (None)</td><td>None</td></tr>
+</tbody></table>
+
+<h4>Unit Testing 5: the fusion heads – combining the checkpoints <span class="new">(test_ut5_*)</span></h4>
+<p><b>Testing Objective:</b> To confirm the fusion head of each modality behaves as designed, including what happens when no face is found or when a model produced no usable score (FR9.1, FR9.2). At 60% this table tested the hand-written rules <code>ensemble_decide()</code> and <code>image_ensemble_decide()</code>; production now uses the trained heads in <code>fitted_heads.py</code>, so the cases were rewritten for them.</p>
+<table><thead><tr><th>No.</th><th>Test case / Test script</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th></tr></thead><tbody>
+<tr><td>1</td><td>Image head on clearly real and clearly fake inputs</td><td>All 8 margins −8, then +8; face found</td><td>Real below 0.5, fake above 0.5</td><td>0.12 and 0.96</td></tr>
+<tr><td>2</td><td>Image head when no face is found</td><td>Same margins, ffpp_facecrop +9 vs −9, face_detected = False</td><td>The face-crop model is ignored: same score both times</td><td>Identical scores</td></tr>
+<tr><td>3</td><td>Image head with a broken model output</td><td>One margin = NaN</td><td>Rejected (ValueError), never a silent verdict</td><td>ValueError</td></tr>
+<tr><td>4</td><td>Video head on clearly real and clearly fake inputs</td><td>All 6 checkpoints' mean and peak −8, then +8</td><td>Real below 0.5, fake above 0.5</td><td>0.03 and 0.97</td></tr>
+<tr><td>5</td><td>Audio-visual head returns a bounded score with its evidence</td><td>20 features = 0</td><td>Score in [0, 1] and the decision cut-off reported</td><td>As expected</td></tr>
+<tr><td>6</td><td>Audio head when every checkpoint leans "real" (known limitation)</td><td>All 4 checkpoints' margins −3 (each probability about 0.05)</td><td>Documented behaviour: score ≥ 0.6 (see Section 5.6)</td><td>0.85 – the head treats −3 as unusually high for two of its checkpoints</td></tr>
+<tr><td>7</td><td>decision() is centred on the trained cut-off</td><td>raw = cut-off = 2.5</td><td>0.5</td><td>0.5</td></tr>
+<tr><td>8</td><td>clip_features() mean and peak; wrong window count; NaN</td><td>margins [1, 3]; 3 windows declared; NaN</td><td>mean 2, peak 3; ValueError; ValueError</td><td>As expected</td></tr>
+<tr><td>9</td><td>Released heads reproduce their recorded outputs</td><td>TEST/ensemble_examples.json (3 original tests)</td><td>Same scores as at release</td><td>Match</td></tr>
+</tbody></table>
+
+<h4>Unit Testing 6: queue helpers, checkpoint agreement and worker safeguards <span class="new">(test_ut6_*, test_agreement_*, test_worker.py)</span></h4>
+<p><b>Testing Objective:</b> To check that the retry and caching helpers of Module 5 behave correctly (FR5.2, REL-3), that the "confidence" shown to users is a computed value, and that the worker fails safely. The audio calibration function <code>_calibrate()</code> tested at 60% no longer exists (Section 4.2); its place is taken by rows 7–11.</p>
+<table><thead><tr><th>No.</th><th>Test case / Test script</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th></tr></thead><tbody>
+<tr><td>1</td><td>Call _backoff() for three consecutive attempts (and for attempts 1–7)</td><td>attempt = 1, 2, 3</td><td>Each delay between 5 s and 300 s, with random jitter</td><td>Within bounds</td></tr>
+<tr><td>2</td><td>Call _has_signal() on a result with confidence 0</td><td>Summary row, confidence 0.0</td><td>False (not cached)</td><td>False</td></tr>
+<tr><td>3</td><td>Call _has_signal() on a real result</td><td>Summary row, confidence 0.8</td><td>True (cached)</td><td>True</td></tr>
+<tr><td>4</td><td>Run an analysis on a file that does not exist</td><td>Path C:\does\not\exist.jpg</td><td>PermanentFailure, so no pointless retries</td><td>PermanentFailure raised</td></tr>
+<tr><td>5</td><td>Checkpoint agreement replaces the fixed confidence</td><td>Fused 0.8; checkpoints 0.9, 0.7, 0.2</td><td>{agree: 2, total: 3}; confidence_calibrated = false</td><td>As expected</td></tr>
+<tr><td>6</td><td>No agreement for a neutral result; PDF text</td><td>confidence 0; {5, 6}; none</td><td>absent; "Checkpoint agreement 5/6"; "—"</td><td>As expected</td></tr>
+<tr><td>7</td><td>Required checkpoint lists equal the fitted heads' inputs</td><td>video 6, image 8, audio 4 names</td><td>Match</td><td>Match</td></tr>
+<tr><td>8</td><td>One video adapter (genvideo) missing</td><td>Temporary checkpoint folder without genvideo</td><td>An error naming "genvideo", not a KeyError after a passing preflight</td><td>CheckpointsUnavailable: missing genvideo</td></tr>
+<tr><td>9</td><td>Installed checkpoints are complete</td><td>checkpoints/</td><td>Nothing missing for video, image or audio</td><td>Complete</td></tr>
+<tr><td>10</td><td>Write a verdict for a case deleted during analysis</td><td>_store_success() on a missing case</td><td>Returns False, writes nothing, does not raise</td><td>False</td></tr>
+</tbody></table>
+<p>The SRM noise-filter module also has its own PyTest file. All seven tests in preprocessors/test_srm_filters.py passed; they now run inside the same suite through tests/test_original_suites.py.</p>
+
+<h2>5.2 Functional Testing</h2>
+<p>Functional testing treats the backend as a black box and talks to it the way the web console and the browser extension do, through the REST API. The checks were run with FastAPI's test client against the full application, including Redis for the queue and SQLite for storage. A request counts as a pass only when both the status code and the content of the response match what we expected.</p>
+
+<h4>Functional Testing 1: Submitting media to the gateway (validation rules) <span class="new">(test_api_security.py)</span></h4>
+<p><b>Objective:</b> To ensure that only legitimate media is accepted, that every kind of bad request gets a clear refusal instead of reaching a worker, and that an accepted file can never be served back as something dangerous. Rows 8–12 are new.</p>
+<table><thead><tr><th>No.</th><th>Test case</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th><th>Result</th></tr></thead><tbody>
+<tr><td>1</td><td>Submit with an unknown media type</td><td>media_type = pdf, valid JPEG</td><td>HTTP 400</td><td>HTTP 400</td><td>Pass</td></tr>
+<tr><td>2</td><td>Submit both a file and a URL</td><td>JPEG + media_url</td><td>HTTP 400</td><td>HTTP 400</td><td>Pass</td></tr>
+<tr><td>3</td><td>Submit a file with a disallowed content type</td><td>application/x-msdownload declared as image</td><td>HTTP 422</td><td>HTTP 422</td><td>Pass</td></tr>
+<tr><td>4</td><td>Submit a ZIP file named .jpg with type image/jpeg</td><td>ZIP bytes</td><td>HTTP 422 (signature check)</td><td>HTTP 422</td><td>Pass</td></tr>
+<tr><td>5</td><td>Ask the server to fetch a local, private or metadata address</td><td>127.0.0.1, localhost, 10.0.0.5, 192.168.1.1, 169.254.169.254</td><td>HTTP 400</td><td>HTTP 400 for all five</td><td>Pass</td></tr>
+<tr><td>6</td><td>Ask the server to fetch a non-web scheme</td><td>file://, ftp://, gopher://</td><td>HTTP 400</td><td>HTTP 400</td><td>Pass</td></tr>
+<tr><td>7</td><td>Submit a valid image</td><td>Real JPEG bytes, image/jpeg</td><td>HTTP 201, status processing, job queued</td><td>HTTP 201, processing, job state = queued</td><td>Pass</td></tr>
+<tr><td>8</td><td>Submit an MP4 as an image</td><td>Video bytes, media_type = image</td><td>HTTP 422 naming the real type</td><td>HTTP 422, "MP4 video"</td><td>Pass</td></tr>
+<tr><td>9</td><td>Submit a file over the size limit</td><td>Limit set to 1 MB for the test; JPEG + 1 MB</td><td>HTTP 413, refused while reading</td><td>HTTP 413 (old code: 422 only after reading the whole file into memory)</td><td>Pass</td></tr>
+<tr><td>10</td><td>Submit a title of 5,000 characters; a blank title; 200 characters</td><td>title</td><td>422; 422; 201</td><td>As expected (old code accepted 5,000)</td><td>Pass</td></tr>
+<tr><td>11</td><td>Upload a JPEG named x.html, then download it</td><td>filename = x.html</td><td>Stored as .jpg and served as image/jpeg</td><td>.jpg, image/jpeg (old code: .html, served as text/html)</td><td>Pass</td></tr>
+<tr><td>12</td><td>Check headers on evidence files and API responses</td><td>GET /uploads/…, GET /api/health</td><td>nosniff everywhere; sandbox CSP on evidence</td><td>Present</td><td>Pass</td></tr>
+</tbody></table>
+
+<h4>Functional Testing 2: Managing cases and reports <span class="new">(test_ft2_case_lifecycle, test_data_integrity.py, test_pdf_*)</span></h4>
+<p><b>Objective:</b> To ensure that a user can list, open, edit, report on and delete cases, that invalid actions are refused (FR10.1, FR10.2, FR10.3), and that deleting a case really removes its data.</p>
+<table><thead><tr><th>No.</th><th>Test case</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th><th>Result</th></tr></thead><tbody>
+<tr><td>1</td><td>List cases</td><td>GET /api/cases</td><td>HTTP 200, at least one case</td><td>HTTP 200</td><td>Pass</td></tr>
+<tr><td>2</td><td>Open a case</td><td>GET /api/cases/{case id}</td><td>HTTP 200</td><td>HTTP 200</td><td>Pass</td></tr>
+<tr><td>3</td><td>Open a case that does not exist</td><td>CASE-NOPE</td><td>HTTP 404</td><td>HTTP 404</td><td>Pass</td></tr>
+<tr><td>4</td><td>Rename a case</td><td>title = Renamed</td><td>HTTP 200, new title returned</td><td>HTTP 200, "Renamed"</td><td>Pass</td></tr>
+<tr><td>5</td><td>Save an impossible risk score</td><td>risk_score = 150</td><td>HTTP 422</td><td>HTTP 422</td><td>Pass</td></tr>
+<tr><td>6</td><td>Ask for the PDF while the case is still analysing</td><td>GET /report.pdf on a processing case</td><td>HTTP 409 (nothing to report yet)</td><td>HTTP 409</td><td>Pass</td></tr>
+<tr><td>7</td><td>Download the PDF of a finished case whose title contains &amp; and &lt;</td><td>GET /report.pdf</td><td>HTTP 200, a real PDF</td><td>HTTP 200, file starts with %PDF</td><td>Pass</td></tr>
+<tr><td>8</td><td>Read dashboard</td><td>GET /api/stats</td><td>HTTP 200 with statistics</td><td>HTTP 200, totals returned</td><td>Pass</td></tr>
+<tr><td>9</td><td>Average risk with one 80% case and one processing case</td><td>GET /api/stats</td><td>avgRiskScore = 80.0</td><td>80.0 (old code: 40.0)</td><td>Pass</td></tr>
+<tr><td>10</td><td>Delete a case and open it again</td><td>DELETE, then GET</td><td>HTTP 204, then HTTP 404</td><td>HTTP 204, then HTTP 404</td><td>Pass</td></tr>
+<tr><td>11</td><td>Delete a finished case and count its analysis rows</td><td>DELETE, then SQL count</td><td>0 rows left</td><td>0 (old code: rows left behind; 16 orphans found in the real database)</td><td>Pass</td></tr>
+<tr><td>12</td><td>Change the verdict through PATCH (known limitation)</td><td>status = authentic</td><td>Allowed while there is no authentication</td><td>HTTP 200; documented as an open limitation</td><td>Pass (recorded)</td></tr>
+</tbody></table>
+
+<h4>Functional Testing 3: Abuse protection (rate limiting) <span class="new">(test_ft3_upload_rate_limit)</span></h4>
+<p><b>Objective:</b> To ensure one client cannot fill the worker pool by uploading in a loop (SEC-3).</p>
+<table><thead><tr><th>No.</th><th>Test case</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th><th>Result</th></tr></thead><tbody>
+<tr><td>1</td><td>Send uploads repeatedly from one client</td><td>Limit lowered to 8 uploads per minute for the test (default is 10)</td><td>HTTP 429 once the allowance is used, with a Retry-After header</td><td>Requests 1–8 answered (422 for the invalid file), request 9 and 10 got HTTP 429 with Retry-After; rejected requests also counted against the allowance</td><td>Pass</td></tr>
+</tbody></table>
+
+<h4>Functional Testing 4: Verdicts from the detection models on real test media <span class="new">(e2e_known_media.py)</span></h4>
+<p><b>Objective:</b> To check that the engines give the right answer on media whose origin we know. We re-ran the same three files as at the 60% stage, through the same function the worker uses: an AI-generated illustration (valor_ai_image.jpg), an AI-generated 47-second video with audio (2nd video.mp4), and a 9-second video recorded on a phone and sent through WhatsApp (WhatsApp Video 2026-05-06 at 03.35.16.mp4). Three files are far too few to calculate real accuracy figures, so this table shows how the engines behave, not how accurate they are. The 60% result is shown next to the current one.</p>
+<table><thead><tr><th>No.</th><th>Test case</th><th>Attribute and value</th><th>Expected result</th><th>60% result</th><th>100% result</th><th>Result</th></tr></thead><tbody>
+<tr><td>1</td><td>Image engine, AI-generated image</td><td>valor_ai_image.jpg (8 ViT checkpoints + XGBoost head)</td><td>Manipulated</td><td>Inconclusive (56.4% synthetic)</td><td>Manipulated – Highly likely manipulated (85.90%); 4 of 8 checkpoints agree</td><td>Pass</td></tr>
+<tr><td>2</td><td>Video engine, AI-generated video</td><td>2nd video.mp4 (6 ViViT + 4 WavLM checkpoints, AV head)</td><td>Manipulated</td><td>Manipulated (65.2%)</td><td>Manipulated – Highly likely manipulated (99.98%); 5 of 10 checkpoints agree</td><td>Pass</td></tr>
+<tr><td>3</td><td>Video engine, genuine phone video</td><td>WhatsApp video (6 ViViT + 4 WavLM checkpoints, AV head)</td><td>Authentic</td><td>Manipulated (72.3%)</td><td>Manipulated – Highly likely manipulated (99.92%); 6 of 10 checkpoints agree</td><td>Fail</td></tr>
+<tr><td>4</td><td>Audio head, audio of the AI video</td><td>4 WavLM checkpoints on 2nd video.mp4</td><td>Fake</td><td>Fake (99.96%)</td><td>Fake (audio head 85.7%)</td><td>Pass</td></tr>
+<tr><td>5</td><td>Audio head, audio of the genuine phone video</td><td>4 WavLM checkpoints on WhatsApp video</td><td>Real</td><td>Fake (100%)</td><td>Fake (audio head 94.4%)</td><td>Fail</td></tr>
+<tr><td>6</td><td>SRM noise stream, AI image</td><td>valor_ai_image.jpg</td><td>Tampered</td><td>Real (P = 0.41)</td><td>Real (P = 0.44)</td><td>Fail</td></tr>
+<tr><td>7</td><td>SRM noise stream, AI video</td><td>2nd video.mp4</td><td>Tampered</td><td>Real (P = 0.30)</td><td>Real (P = 0.38)</td><td>Fail</td></tr>
+<tr><td>8</td><td>SRM noise stream, genuine phone video</td><td>WhatsApp video</td><td>Real</td><td>Fake (P = 0.51)</td><td>Fake (P = 0.58)</td><td>Fail</td></tr>
+</tbody></table>
+<p>3 of the eight engine verdicts were correct, against 2 at the 60% stage, and 2 of the 3 case verdicts (rows 1–3), against 1. The trained image head turned the AI image from inconclusive into a correct "manipulated". The genuine phone video is still flagged, now more strongly. We discuss the reasons in Section 5.6. The software around the models worked correctly in every one of these runs.</p>
+
+<h4>Functional Testing 5: Browser extension (to be completed in Chrome)</h4>
+<p><b>Objective:</b> To check the user-facing behaviour of Modules 1 and 2. The backend calls the extension makes (cache look-up, upload, polling) are verified automatically in Functional Testing 1 and Integration Testing 1 and 2, and the extension code now passes a TypeScript type-check and builds as part of every evidence run. The rows below are the part that needs a person in the browser. The team should fill in the last two columns after running them.</p>
+<table><thead><tr><th>No.</th><th>Test case</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th><th>Result</th></tr></thead><tbody>
+<tr><td>1</td><td>Load the unpacked extension and open the popup</td><td>Server URL = http://localhost:8000</td><td>Popup opens and shows the server as reachable</td><td class="pend">To be recorded</td><td class="pend">To be recorded</td></tr>
+<tr><td>2</td><td>Open a page that contains an image and verify it</td><td>One click on the image</td><td>Case is created and a colour-coded badge appears</td><td class="pend">To be recorded</td><td class="pend">To be recorded</td></tr>
+<tr><td>3</td><td>Verify the same image a second time</td><td>Same page, same image</td><td>Verdict appears almost immediately from the cache</td><td class="pend">To be recorded</td><td class="pend">To be recorded</td></tr>
+<tr><td>4</td><td>Verify an image while the backend is switched off</td><td>API stopped</td><td>A clear "can't reach the server" message</td><td class="pend">To be recorded</td><td class="pend">To be recorded</td></tr>
+</tbody></table>
+
+<h2>5.3 Business Rules Testing</h2>
+<p>The business rules that decide whether an upload is accepted and how a verdict is chosen are written as decision tables. Each column of a table is one rule: a combination of conditions and the action the system must take. Every rule was then turned into at least one test case and run. The full tables are in Appendix E; the results are summarised here.</p>
+<table><thead><tr><th>Decision table</th><th>Rules</th><th>Test cases that cover them</th><th>Result</th></tr></thead><tbody>
+<tr><td>DT-1: Accepting an upload (Module 3)</td><td>R1–R10</td><td>Functional Testing 1 (cases 1–10), Unit Testing 4 (cases 9–11), Functional Testing 3, Integration Testing 1</td><td>All rules behaved as specified</td></tr>
+<tr><td>DT-2: Choosing the verdict (Module 9)</td><td>R1–R5</td><td>Unit Testing 4 (cases 1–8), Unit Testing 6 (cases 2–3)</td><td>All rules behaved as specified</td></tr>
+<tr><td>DT-3: Choosing the fusion head for a video case (Modules 7 and 9)</td><td>R1–R4</td><td>Integration Testing 3 (cases 1–7)</td><td>All rules behaved as specified</td></tr>
+<tr><td>DT-4: Linking a URL to a verdict (Module 5) <i>(new)</i></td><td>R1–R2</td><td>Integration Testing 1 (case 2), Integration Testing 2 (case 1)</td><td>All rules behaved as specified</td></tr>
+</tbody></table>
+
+<h4>DT-1: Accepting an upload (POST /api/cases, Module 3)</h4>
+<table><thead><tr><th>Condition / Action</th><th>R1</th><th>R2</th><th>R3</th><th>R4</th><th>R5</th><th>R6</th><th>R7</th><th>R8</th><th>R9</th><th>R10</th></tr></thead><tbody>
+<tr><td>Title is 1–200 characters</td><td>N</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr>
+<tr><td>Media type is image, video or audio</td><td>–</td><td>N</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr>
+<tr><td>Exactly one of file or media URL is given</td><td>–</td><td>–</td><td>N</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr>
+<tr><td>Declared content type is allowed</td><td>–</td><td>–</td><td>–</td><td>N</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr>
+<tr><td>File size is within 500 MB</td><td>–</td><td>–</td><td>–</td><td>–</td><td>N</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr>
+<tr><td>File bytes match the declared media type</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>N</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr>
+<tr><td>URL (if used) points to a public address</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>N</td><td>Y</td><td>Y</td><td>Y</td></tr>
+<tr><td>Client is within the upload rate limit</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>N</td><td>Y</td><td>Y</td></tr>
+<tr><td>Same content already has a cached verdict</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>N</td><td>Y</td></tr>
+<tr><td><b>Action</b></td><td>Reject 422</td><td>Reject 400</td><td>Reject 400</td><td>Reject 422</td><td>Reject 413</td><td>Reject 422</td><td>Reject 400</td><td>Reject 429</td><td>Accept 201 and queue; stored under the detected extension</td><td>Accept 201, finished from cache</td></tr>
+<tr><td><b>Covered by</b></td><td>FT1-10</td><td>FT1-1</td><td>FT1-2</td><td>FT1-3</td><td>FT1-9, UT4-10</td><td>FT1-4, FT1-8</td><td>FT1-5, FT1-6</td><td>FT3-1</td><td>FT1-7, FT1-11</td><td>IT1-1</td></tr>
+</tbody></table>
+
+<h4>DT-2: Choosing the verdict from a probability (Module 9)</h4>
+<table><thead><tr><th>Condition / Action</th><th>R1</th><th>R2</th><th>R3</th><th>R4</th><th>R5</th></tr></thead><tbody>
+<tr><td>Engine produced a usable score (confidence greater than 0, score is a number)</td><td>N</td><td>Y</td><td>Y</td><td>Y</td><td>Y</td></tr>
+<tr><td>Score ≥ 75%</td><td>–</td><td>Y</td><td>N</td><td>N</td><td>N</td></tr>
+<tr><td>Score ≥ 60% and &lt; 75%</td><td>–</td><td>N</td><td>Y</td><td>N</td><td>N</td></tr>
+<tr><td>Score ≥ 50% and &lt; 60%</td><td>–</td><td>N</td><td>N</td><td>Y</td><td>N</td></tr>
+<tr><td>Score &lt; 50%</td><td>–</td><td>N</td><td>N</td><td>N</td><td>Y</td></tr>
+<tr><td>Result is stored in the cache</td><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td><b>Action (verdict)</b></td><td>inconclusive ("No usable score")</td><td>manipulated ("Highly likely")</td><td>manipulated ("Likely")</td><td>inconclusive ("Weak evidence")</td><td>authentic ("Likely authentic")</td></tr>
+<tr><td><b>Covered by</b></td><td>UT6-2, UT4-7</td><td>UT4-1, UT4-7</td><td>UT4-2, UT4-7</td><td>UT4-3, UT4-4</td><td>UT4-5, UT4-6</td></tr>
+</tbody></table>
+
+<h4>DT-3: Choosing the fusion head for a video case (Modules 7 and 9)</h4>
+<p>At 60% this table weighed the face checkpoints against genvideo by the number of frames with a face. That rule was replaced by the trained heads; the new rule decides which head judges a video.</p>
+<table><thead><tr><th>Condition / Action</th><th>R1</th><th>R2</th><th>R3</th><th>R4</th></tr></thead><tbody>
+<tr><td>Video has an audio track</td><td>N</td><td>Y</td><td>Y</td><td>Y</td></tr>
+<tr><td>Audio decodes and the audio checkpoints score it</td><td>–</td><td>Y</td><td>Y</td><td>N</td></tr>
+<tr><td>Audio and video durations within 0.5 s</td><td>–</td><td>Y</td><td>N</td><td>–</td></tr>
+<tr><td><b>Action</b></td><td>Video head</td><td>Audio-visual head</td><td>Video head + audio score reported separately + note</td><td>Video head + note "based on the video frames only"</td></tr>
+<tr><td><b>Covered by</b></td><td>IT3-3</td><td>IT3-2</td><td>IT3-1, IT3-6, IT3-7</td><td>IT3-4, IT3-7</td></tr>
+</tbody></table>
+
+<h4>DT-4: Linking a URL to a verdict (Module 5) <i>(new)</i></h4>
+<table><thead><tr><th>Condition / Action</th><th>R1</th><th>R2</th></tr></thead><tbody>
+<tr><td>The server itself downloaded the bytes from the URL</td><td>Y</td><td>N (the client only claims it)</td></tr>
+<tr><td><b>Action</b></td><td>URL indexed; later look-ups hit</td><td>URL recorded on the job, not indexed</td></tr>
+<tr><td><b>Covered by</b></td><td>IT1-2, IT2-1</td><td>IT2-1, test_bug6_client_source_url_is_not_indexed</td></tr>
+</tbody></table>
+<p>Key to references: UT = Unit Testing table and case number, FT = Functional Testing, IT = Integration Testing.</p>
+
+<h2>5.4 Integration Testing</h2>
+<p>Deep Truth is built from modules that were developed separately and talk to each other through the API, Redis, SQLite and Celery. These scenarios check that the data really flows across those boundaries.</p>
+
+<h4>Integration Testing 1: Re-submitting a file that was already analysed <span class="new">(test_it1_*)</span></h4>
+<p><b>Testing Objective:</b> To ensure the gateway (Module 3), Redis cache (Module 5) and database work together so a repeat submission is answered at once without a worker (FR5.2, PER-5).</p>
+<table><thead><tr><th>No.</th><th>Test case</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th><th>Result</th></tr></thead><tbody>
+<tr><td>1</td><td>Upload a file whose verdict is already in the cache (Gateway ↔ Redis ↔ SQLite)</td><td>Same bytes as a cached verdict of 88% synthetic</td><td>HTTP 201, case already finished as manipulated, job state "cached", result rows copied</td><td>HTTP 201, manipulated 88.0, job state cached, 2 result rows</td><td>Pass</td></tr>
+<tr><td>2</td><td>Look the page URL up before downloading anything (Extension ↔ Gateway ↔ Redis)</td><td>A URL the server downloaded, asked again with an extra ?utm_source=mail</td><td>Hit, same verdict returned</td><td>hit = true</td><td>Pass</td></tr>
+</tbody></table>
+
+<h4>Integration Testing 2: From result to report, and the worker's data flow <span class="new">(test_it2_*, test_worker.py, test_data_integrity.py)</span></h4>
+<p><b>Testing Objective:</b> To ensure the stored verdict flows through the database into a downloadable forensic report (Module 10, FR10.3), and that a worker job moves data correctly between the queue, the database and the cache.</p>
+<table><thead><tr><th>No.</th><th>Test case</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th><th>Result</th></tr></thead><tbody>
+<tr><td>1</td><td>Run a worker job (Celery in eager mode) with a client-supplied source_url (Queue ↔ Worker ↔ SQLite ↔ Redis)</td><td>source_url = an unrelated news-photo URL</td><td>Verdict stored; URL not indexed</td><td>Stored; URL look-up misses</td><td>Pass</td></tr>
+<tr><td>2</td><td>Queue a job, then delete its case before the worker starts</td><td>Deleted case</td><td>Job fails at once, no model runs, job state "failed"</td><td>As expected</td><td>Pass</td></tr>
+<tr><td>3</td><td>Retry a URL job after its download succeeded</td><td>Second attempt</td><td>Reuses the stored file; no second download</td><td>As expected</td><td>Pass</td></tr>
+<tr><td>4</td><td>Start the API on a database with orphaned result rows</td><td>Rows without a case</td><td>Orphans removed at start-up</td><td>As expected</td><td>Pass</td></tr>
+<tr><td>5</td><td>Download the PDF of a finished case (API ↔ SQLite ↔ ReportLab)</td><td>GET /report.pdf</td><td>A real PDF file</td><td>HTTP 200, file starts with %PDF</td><td>Pass</td></tr>
+<tr><td>6</td><td>Read the queue overview and health (API ↔ Redis ↔ SQLite)</td><td>GET /api/queue, GET /api/health</td><td>HTTP 200, Redis online, database ok</td><td>HTTP 200, redisOnline = true, db = ok</td><td>Pass</td></tr>
+</tbody></table>
+
+<h4>Integration Testing 3: A complete analysis through the whole stack <span class="new">(test_pipeline_windows.py; e2e runs)</span></h4>
+<p><b>Testing Objective:</b> To ensure an upload travels through every module: gateway, queue, worker, preprocessing, the checkpoints, the fusion heads, the SRM stream, and back into the database. Cases 1–7 use three 12-second clips generated with FFmpeg during the test (full soundtrack, 1-second soundtrack, no soundtrack) and the real MTCNN face detector; the neural networks are replaced by fakes so the test checks which windows and which head are used. Cases 8–9 use the real models.</p>
+<table><thead><tr><th>No.</th><th>Test case</th><th>Attribute and value</th><th>Expected result</th><th>Actual result</th><th>Result</th></tr></thead><tbody>
+<tr><td>1</td><td>Video with a short soundtrack</td><td>12 s video, 1 s audio</td><td>4 video windows up to 8 s; 1 audio window</td><td>Video starts [0, 2.67, 5.33, 8.0]; audio [0.0] (old code: one window [0.0] for both)</td><td>Pass</td></tr>
+<tr><td>2</td><td>Video with a full soundtrack</td><td>12 s video, 12 s audio</td><td>One shared timeline of 4 windows</td><td>Shared</td><td>Pass</td></tr>
+<tr><td>3</td><td>Silent video</td><td>No audio track</td><td>4 video windows, no audio samples</td><td>As expected</td><td>Pass</td></tr>
+<tr><td>4</td><td>Audio declared but undecodable</td><td>Broken audio stream</td><td>Audio error recorded; 4 video windows still produced</td><td>As expected (old code: the whole case was lost)</td><td>Pass</td></tr>
+<tr><td>5</td><td>Audio-only request on a silent file</td><td>modalities = audio</td><td>A clear error</td><td>ValueError</td><td>Pass</td></tr>
+<tr><td>6</td><td>Pipeline with audio and video timelines that differ</td><td>12 s / 1 s clip</td><td>Video and audio scored, AV fusion skipped, warning added</td><td>As expected (old code: raised "timelines differ")</td><td>Pass</td></tr>
+<tr><td>7</td><td>Visual engine with no AV result</td><td>AV result missing</td><td>Video verdict kept; fallback = video_only; explained in a note</td><td>As expected (old code: neutral "inconclusive")</td><td>Pass</td></tr>
+<tr><td>8</td><td>Real models on the TEST media (image, audio, video with sound)</td><td>Pipeline.analyze(), fresh cache</td><td>All three paths finish with a verdict</td><td>All three finished without errors: image 0.28 (Likely authentic), audio 0.84 (Highly likely manipulated), video with sound decided by the AV head 0.47 (Likely authentic)</td><td>Pass</td></tr>
+<tr><td>9</td><td>Real models through the worker's analysis function on the known-origin media</td><td>run_analysis(), 1 image + 2 videos</td><td>One row per checkpoint, one fused row, one SRM row</td><td>All three finished: 8 checkpoint rows (image) or 10 (6 video + 4 audio), one fused row and one SRM row each</td><td>Pass</td></tr>
+</tbody></table>
+<p>At the 60% stage, running this scenario exposed two real faults, which we fixed before the final run: the server was looking for the model checkpoints in the wrong folder (the retry logic worked as designed and marked the job failed after three attempts), and the browser extension stopped waiting after five minutes (the waiting time was extended to 35 minutes). For the 100% submission, the same scenario exposed bugs #3 and #4 of Section 5.5: a short soundtrack shortened the video analysis, and a failed soundtrack discarded the video verdict.</p>
+
+<h2>5.5 Defect Remediation and Regression Testing</h2>
+<p>Before the final submission we reviewed the code against this report and reproduced each suspected problem with a test. Each confirmed defect was fixed and given a regression test. To show that the tests really detect the defects, we ran the regression suite against the code <b>before</b> the fixes: <b>28 tests failed and 24 passed</b>. After the fixes, <b>all 52 passed</b>. The 10 original tests passed in both runs. (The 32 table tests in <code>test_report_tables.py</code> were added later and run only on the fixed code.)</p>
+<p class="cap">Table 5.1: Defects found and fixed</p>
+<table><thead><tr><th>#</th><th>Defect</th><th>Severity</th><th>How it was found</th><th>Fix</th><th>Regression test</th></tr></thead><tbody>
+<tr><td>1</td><td>Deleting a case left its analysis rows behind (foreign keys were off for each connection)</td><td>High</td><td>API test; 16 orphaned rows in the real database</td><td>Foreign keys on for every connection; orphans removed at start-up</td><td>test_bug1_*</td></tr>
+<tr><td>2</td><td>An upload kept the client's extension and was served as HTML (stored XSS)</td><td>Critical</td><td>API test with x.html</td><td>Extension taken from the detected format; nosniff and sandbox CSP</td><td>test_bug2_*, test_nosniff_on_api_responses</td></tr>
+<tr><td>3</td><td>A short soundtrack shortened the video analysis</td><td>High</td><td>12 s / 1 s test clip</td><td>Separate timelines when the durations differ</td><td>test_bug3_*, test_matching_durations_*</td></tr>
+<tr><td>4</td><td>An audio failure discarded the video verdict</td><td>High</td><td>Code review, then test</td><td>Audio errors are recorded, not fatal; video-only fallback with a note</td><td>test_bug4_*, test_pipeline_skips_av_*, test_window_engine_falls_back_*</td></tr>
+<tr><td>5</td><td>Console bands 35/65 while the server used 50/60</td><td>Medium</td><td>Code review</td><td>One set of bands everywhere</td><td>test_bug5_*, test_server_fallback_bands_*</td></tr>
+<tr><td>6</td><td>Any client could attach any verdict to any URL (cache poisoning)</td><td>Critical</td><td>API test</td><td>Only URLs the server downloaded are indexed</td><td>test_bug6_*</td></tr>
+<tr><td>7</td><td>Average risk counted unfinished cases</td><td>Low</td><td>API test</td><td>Average over finished verdicts only</td><td>test_bug7_*</td></tr>
+<tr><td>8</td><td>No title length limit on the form</td><td>Low</td><td>API test</td><td>1–200 characters; notes ≤ 5,000</td><td>test_title_longer_than_200_is_refused</td></tr>
+<tr><td>9</td><td>An upload was read whole into memory before the size check</td><td>Medium</td><td>Code review</td><td>Chunked read, HTTP 413</td><td>test_oversized_upload_is_refused_with_413</td></tr>
+<tr><td>10</td><td>One missing checkpoint crashed with a KeyError after a passing preflight</td><td>Medium</td><td>Code review</td><td>Preflight checks the full set and names what is missing</td><td>test_missing_checkpoint_*, test_required_checkpoint_lists_*</td></tr>
+<tr><td>11</td><td>URL job retries downloaded the file again</td><td>Low</td><td>Code review</td><td>A retry reuses the file already downloaded</td><td>test_url_retry_reuses_*</td></tr>
+<tr><td>12</td><td>A case deleted mid-analysis raised an error in the worker</td><td>Low</td><td>Code review</td><td>Checked before inference; the write is skipped</td><td>test_job_for_deleted_case_*, test_store_success_on_deleted_case_*</td></tr>
+<tr><td>13</td><td>"Engine confidence 100%" was a fixed value</td><td>Medium</td><td>Code review</td><td>"Checkpoint agreement k/n" shown instead; confidence_calibrated = false stored</td><td>test_agreement_*, test_pdf_shows_agreement_*</td></tr>
+<tr><td>14</td><td>Console lint: 7 errors, 3 warnings; extension never type-checked</td><td>Low</td><td>ESLint, tsc</td><td>State logic restructured; 0 errors, 0 warnings; extension dependencies installed and type-checked</td><td>run_tests.ps1 steps 3–5</td></tr>
+</tbody></table>
+
+<h2>5.6 Model Performance Evaluation</h2>
+<p>This section looks at the machine learning models themselves. The numbers come from three sources: the validation metrics recorded while the models were trained, the known-origin media of Functional Testing 4, and the sample media in the repository's TEST folder. We want to be clear about the limits. Validation results come from data similar to the training data, and we do not yet have a held-out test set that includes phone-recorded and recompressed media, so these results should not be read as the accuracy a user will see in the real world.</p>
+
+<p class="cap">Table 5.2: Validation metrics recorded during training</p>
+<table><thead><tr><th>Model</th><th>Trained on</th><th>Validation accuracy</th><th>AUC / EER</th><th>Precision / Recall</th></tr></thead><tbody>
+<tr><td>Image: genimage (ViT-B/16 + LoRA)</td><td>GenImage</td><td>82.1%</td><td>AUC 0.949</td><td>0.76 / 0.94</td></tr>
+<tr><td>Image: mscocoai</td><td>MS-COCO AI</td><td>95.9%</td><td>AUC 0.996</td><td>0.997 / 0.954</td></tr>
+<tr><td>Image: wildrf</td><td>WildRF</td><td>91.7%</td><td>AUC 0.971</td><td>0.946 / 0.884</td></tr>
+<tr><td>Audio: asvspoof2021df (WavLM-Large)</td><td>ASVspoof 2021 DF</td><td>Not recorded</td><td>EER 1.24%</td><td>Not recorded</td></tr>
+<tr><td>Audio: wavefake</td><td>WaveFake</td><td>Not recorded</td><td>EER 2.11%</td><td>Not recorded</td></tr>
+<tr><td>Audio: in-the-wild</td><td>In-the-Wild</td><td>Not recorded</td><td>EER 1.07%</td><td>Not recorded</td></tr>
+<tr><td>Audio: the-fake-or-real-dataset</td><td>Fake-or-Real</td><td>Not recorded</td><td>EER 0.09%</td><td>Not recorded</td></tr>
+<tr><td>Audio-visual fusion head</td><td>Checkpoint outputs, development split</td><td>Balanced accuracy 0.796 (mean per category)</td><td>–</td><td>Worst-category recall 0.588</td></tr>
+<tr><td>SRM noise classifier</td><td>CASIA v2.0</td><td>Not recorded</td><td>Validation EER 35.6%</td><td>Not recorded</td></tr>
+</tbody></table>
+<p>Training logs for the other five image checkpoints (commforensics, ntire, dff, ffpp, ffpp_facecrop) and for the six video checkpoints were not kept, so no validation figures can be reported for them. The single ASVspoof 2019 audio model of the 60% version (76.4% accuracy at threshold 0.5, EER 2.83%) is now only the starting point of the four audio checkpoints.</p>
+
+<p class="cap">Table 5.3: Score of each image checkpoint on the AI-generated test image (probability of synthetic)</p>
+<table><thead><tr><th>Checkpoint</th><th>Role</th><th>P(synthetic)</th><th>Correct at 0.5?</th></tr></thead><tbody>
+<tr><td>genimage</td><td>generalist</td><td>0.341</td><td>No</td></tr>
+<tr><td>mscocoai</td><td>generalist</td><td>0.332</td><td>No</td></tr>
+<tr><td>wildrf</td><td>generalist</td><td>0.587</td><td>Yes</td></tr>
+<tr><td>commforensics</td><td>generalist</td><td>0.536</td><td>Yes</td></tr>
+<tr><td>ntire</td><td>generalist</td><td>0.997</td><td>Yes</td></tr>
+<tr><td>dff</td><td>face</td><td>0.432</td><td>No</td></tr>
+<tr><td>ffpp</td><td>face</td><td>0.874</td><td>Yes</td></tr>
+<tr><td>ffpp_facecrop</td><td>face</td><td>0.281</td><td>No</td></tr>
+<tr><td><b>Fused (XGBoost head)</b></td><td>trained head</td><td><b>0.859</b></td><td>Yes – Highly likely manipulated (60%: 0.564, inconclusive)</td></tr>
+</tbody></table>
+<p>The individual checkpoints give the same scores as at 60% (the models did not change). Only the way they are combined changed: the 60% rule gave 0.564 (inconclusive); the trained head gives 0.859 (Highly likely manipulated), with 4 of the 8 checkpoints agreeing.</p>
+
+<p class="cap">Table 5.4: Score of each video checkpoint on the two test videos (probability of fake)</p>
+<table><thead><tr><th>Checkpoint</th><th>AI-generated video (60%)</th><th>AI-generated video (100%)</th><th>Genuine phone video (60%)</th><th>Genuine phone video (100%)</th></tr></thead><tbody>
+<tr><td>celebdf_v2</td><td>0.856</td><td>0.804</td><td>0.871</td><td>0.063</td></tr>
+<tr><td>ffpp</td><td>0.602</td><td>0.989</td><td>0.476</td><td>0.587</td></tr>
+<tr><td>dfdc</td><td>0.579</td><td>0.661</td><td>0.631</td><td>0.631</td></tr>
+<tr><td>wilddeepfake</td><td>0.393</td><td>0.439</td><td>0.729</td><td>0.931</td></tr>
+<tr><td>deeperforensics</td><td>0.833</td><td>0.947</td><td>0.909</td><td>0.902</td></tr>
+<tr><td>genvideo (whole-frame model)</td><td>0.037</td><td>0.173</td><td>0.032</td><td>0.046</td></tr>
+<tr><td>asvspoof2021df (audio)</td><td>–</td><td>0.223</td><td>–</td><td>1.000</td></tr>
+<tr><td>wavefake (audio)</td><td>–</td><td>0.582</td><td>–</td><td>1.000</td></tr>
+<tr><td>in-the-wild (audio)</td><td>–</td><td>0.451</td><td>–</td><td>0.423</td></tr>
+<tr><td>the-fake-or-real-dataset (audio)</td><td>–</td><td>0.000</td><td>–</td><td>0.000</td></tr>
+<tr><td>Video head</td><td>–</td><td>0.707</td><td>–</td><td>0.512</td></tr>
+<tr><td>Audio head</td><td>0.9996 (single model)</td><td>0.857</td><td>1.000 (single model)</td><td>0.944</td></tr>
+<tr><td><b>Fused verdict</b></td><td>0.652 (manipulated)</td><td><b>0.9998</b> (manipulated, AV head)</td><td>0.723 (manipulated)</td><td><b>0.9992</b> (manipulated, AV head)</td></tr>
+</tbody></table>
+
+<p class="cap">Table 5.5: End-to-end results on the sample media in TEST/ (no verified ground truth)</p>
+<table><thead><tr><th>File</th><th>Time</th><th>Head that decided</th><th>Score</th><th>Verdict</th><th>Individual checkpoints</th></tr></thead><tbody>
+<tr><td>image.jpeg</td><td>62 s</td><td>Image head (XGBoost)</td><td>0.28</td><td>Likely authentic</td><td>genimage 0.01, mscocoai 0.03, wildrf 0.26, commforensics 0.18, ntire 0.00, dff 0.00, ffpp 0.72, ffpp_facecrop 0.28</td></tr>
+<tr><td>audio.wav</td><td>119 s</td><td>Audio head</td><td>0.84</td><td>Highly likely manipulated</td><td>asvspoof2021df 0.02, wavefake 0.23, in-the-wild 0.05, the-fake-or-real-dataset 0.00</td></tr>
+<tr><td>video.mp4</td><td>505 s</td><td>Audio-visual head</td><td>0.47</td><td>Likely authentic</td><td>celebdf_v2 0.58, ffpp 0.59, dfdc 0.57, wilddeepfake 0.67, deeperforensics 0.17, genvideo 0.05, asvspoof2021df 0.00, wavefake 0.00, in-the-wild 0.00, the-fake-or-real-dataset 0.00<br>(video head 0.27, audio head 0.22)</td></tr>
+</tbody></table>
+
+<p><b>What we learned from these results.</b></p>
+<ul>
+<li><b>The trained image head fixed the AI image.</b> The eight checkpoints give exactly the same scores as at 60%; only the combination changed. The hand-written rule averaged ntire's near-certain 0.997 with weaker models and landed at 0.564 (inconclusive); the trained XGBoost head weighs the checkpoints' margins differently and gives 0.859. Only 4 of the 8 checkpoints agree with that verdict, and the report now shows this.</li>
+<li><b>The face-swap video models still respond to faces, not to fakery.</b> Four of the six video checkpoints (ffpp, dfdc, wilddeepfake, deeperforensics) rate the genuine phone video above 0.5, and the video head gives it 0.51. The model meant to catch fully generated video (genvideo) gives the AI video only 0.17, so the AI video is caught by the face models, not by the model built for it. The per-checkpoint scores differ from the 60% table because each clip is now judged over up to four windows instead of one set of 16 frames.</li>
+<li><b>The audio checkpoints still label a genuine phone recording as fake.</b> asvspoof2021df and wavefake both give 1.00 on the WhatsApp soundtrack, and the audio head gives 0.94. They were trained on studio-quality and synthesised speech, so ordinary phone audio looks unusual to them.</li>
+<li><b>The audio-visual score is close to 1.0 for both videos (99.98% and 99.92%), so on these two files it does not separate the real video from the fake one.</b> The AV head's output is a decision index centred on its cut-off (0.029), not a probability, and it saturates when both streams look unusual. Recalibrating it on a labelled set is the first item of Chapter 6.</li>
+<li><b>The audio head can disagree with every bar on the chart.</b> The head compares each checkpoint's margin with that checkpoint's usual range. The in-the-wild and fake-or-real checkpoints usually output margins around −10 and −22 on real speech, so a margin of −3 (still only about 5% "fake") looks unusual, and the head raises the score. Unit Testing 5, case 6 records this: when all four checkpoints give −3, the head scores 0.85. An analyst who sees four "authentic" bars and a "manipulated" headline needs this explained, which is why the report now shows the checkpoint agreement, and why Chapter 6 plans to show the margins themselves.</li>
+<li><b>The models are sensitive to the kind of media they were trained on.</b> They were trained on research datasets such as FaceForensics++, Celeb-DF and DFDC. A portrait-orientation clip that WhatsApp has recompressed is very different from that material, and heavy compression is listed as a known limitation in the project report.</li>
+<li><b>The SRM stream is too weak to rely on.</b> Its 35.6% validation error rate agrees with what we saw, and that is why the system treats it as supporting information that never overrides the main verdict.</li>
+</ul>
+
+<h2>5.7 Non-Functional Testing and Requirement Coverage</h2>
+<p class="cap">Table 5.6: Measured processing time on a CPU-only machine (fresh cache)</p>
+<table><thead><tr><th>Input</th><th>Engines run</th><th>Measured time</th></tr></thead><tbody>
+<tr><td>AI-generated image (1222 × 864), through the worker's analysis function</td><td>8 image checkpoints + XGBoost head + SRM</td><td>75 s (60%: about 130 s)</td></tr>
+<tr><td>TEST/image.jpeg</td><td>8 image checkpoints + XGBoost head</td><td>62 s</td></tr>
+<tr><td>TEST/audio.wav</td><td>4 audio checkpoints + audio head</td><td>119 s</td></tr>
+<tr><td>TEST/video.mp4 (with sound)</td><td>6 video + 4 audio checkpoints + AV head</td><td>505 s</td></tr>
+<tr><td>AI video, 47 s, 1920 × 1080</td><td>6 video + 4 audio checkpoints + AV head + SRM</td><td>846 s (60%: 456 s)</td></tr>
+<tr><td>Phone video, 9 s, 478 × 850</td><td>6 video + 4 audio checkpoints + AV head + SRM</td><td>2938 s (60%: 469 s). An outlier we have not explained: the same clip took 469 s at 60%</td></tr>
+<tr><td>Any file already in the cache</td><td>None (verdict replayed)</td><td>The case is already finished in the response to the upload (Integration Testing 1)</td></tr>
+</tbody></table>
+<p>Video time depends only weakly on clip length, because at most four 4-second windows of 16 frames are sampled. The flip side is that a long video is judged on at most 16 seconds of content, which is less than the 1–2 frames per second stated in PER-3. All of these runs used the CPU only, so they say nothing about GPU performance.</p>
+
+<p class="cap">Table 5.7: How the tests map to the requirements</p>
+<table><thead><tr><th>Requirement</th><th>Evidence</th><th>Status</th></tr></thead><tbody>
+<tr><td>FR4.1 Reject unsupported formats</td><td>Unit Testing 1 and 4, Functional Testing 1, DT-1</td><td>Met</td></tr>
+<tr><td>FR4.2 / PER-3 Frame extraction at 1–2 fps</td><td>Integration Testing 3 (cases 1–3)</td><td>Partly met: at most 4 windows × 16 frames</td></tr>
+<tr><td>FR5.1–FR5.3 Asynchronous queue, Redis, status tracking</td><td>Integration Testing 2 and 3; Unit Testing 6</td><td>Met</td></tr>
+<tr><td>REL-3 Automatic retry before an error</td><td>Unit Testing 6 (case 1); retry observed at 60% (3 attempts with back-off, then failed)</td><td>Met</td></tr>
+<tr><td>REL-5 Graceful handling of errors</td><td>Integration Testing 3 (cases 4, 6, 7); Unit Testing 6 (cases 8, 10); Integration Testing 2 (case 2)</td><td>Met</td></tr>
+<tr><td>PER-5 Fast answer for previously analysed media</td><td>Integration Testing 1: finished case returned in the upload response</td><td>Met</td></tr>
+<tr><td>SEC-3 Validation and rate limiting</td><td>Functional Testing 1 and 3, Unit Testing 3</td><td>Met</td></tr>
+<tr><td>SEC-4 Do not expose or corrupt user data</td><td>Functional Testing 1 (cases 11–12), Functional Testing 2 (case 11), DT-4</td><td>Met for stored XSS, cache poisoning and orphaned data</td></tr>
+<tr><td>FR10.1–FR10.3 Dashboard data, history, PDF export</td><td>Functional Testing 2, Integration Testing 2</td><td>Met on the backend; dashboard screens checked by hand only</td></tr>
+<tr><td>FR6.1, FR7.1–7.3, FR8.1 Detection engines</td><td>Functional Testing 4 and Section 5.6</td><td>Implemented; 2 of 3 case verdicts (3 of 8 engine verdicts) correct on our known-origin media</td></tr>
+<tr><td>FR9.1 Fusion must improve accuracy</td><td>Functional Testing 4 (60% vs 100%); Table 4.5</td><td>Partly met: audio-visual fusion exists and fixed the AI image; gain not measured on a labelled set</td></tr>
+<tr><td>USE-2 / UI-3 Colour-coded verdicts</td><td>Unit Testing 4 (cases 7–8)</td><td>Met (bands unified)</td></tr>
+<tr><td>PER-1 Result in 5–15 seconds</td><td>Table 5.6</td><td>Not met on CPU</td></tr>
+<tr><td>PER-2 50 concurrent requests</td><td>–</td><td>Not tested</td></tr>
+<tr><td>SEC-1 / REL-4 Media kept only in volatile memory</td><td>Uploaded files are stored in an uploads folder</td><td>Not met</td></tr>
+<tr><td>SEC-2 HTTPS</td><td>–</td><td>Not met (planned behind a reverse proxy)</td></tr>
+</tbody></table>
+
+<h2>5.8 Test Evidence (PowerShell) <span class="new">(new)</span></h2>
+<p>The automated evidence for this chapter was produced on 4 December 2026 (21:04–22:25, Pakistan time) with:</p>
+<pre>powershell -ExecutionPolicy Bypass -File scripts\run_tests.ps1 -EndToEnd -Known "image:TEST\eval\valor_ai_image.jpg","video:...\2nd video.mp4","video:...\WhatsApp Video 2026-05-06 at 03.35.16.mp4"</pre>
+<p>The script records the machine, the tool versions and the git commit, runs each step, and writes <code>docs\test-evidence\2026-12-04_21-04-50\</code> containing <code>run.log</code> (the full console output), <code>pytest.xml</code> (one entry per test), <code>e2e.json</code> and <code>known_media.json</code> (model results) and <code>summary.txt</code>.</p>
+<p class="cap">Table 5.8: PowerShell run summary</p>
+<table><thead><tr><th>Step</th><th>Result</th><th>Time (s)</th></tr></thead><tbody>
+<tr><td>Backend + pipeline regression suite (pytest)</td><td>PASS</td><td>203.9</td></tr>
+<tr><td>Web console type-check (tsc --noEmit)</td><td>PASS</td><td>17.5</td></tr>
+<tr><td>Web console lint (eslint app)</td><td>PASS</td><td>39.6</td></tr>
+<tr><td>Extension type-check (tsc --noEmit)</td><td>PASS</td><td>6.7</td></tr>
+<tr><td>Extension build (esbuild)</td><td>PASS</td><td>1.5</td></tr>
+<tr><td>End-to-end model run on TEST media (CPU)</td><td>PASS</td><td>691.6</td></tr>
+<tr><td>Known-origin media through the worker's analysis path (CPU)</td><td>PASS</td><td>3872.3</td></tr>
+<tr><td><b>Overall</b></td><td><b>ALL STEPS PASSED</b></td><td>4,825 (1 h 20 min)</td></tr>
+</tbody></table>
+<div class="fig">Figure 5.1: PowerShell window showing the pytest result line (94 passed)</div>
+<div class="fig">Figure 5.2: PowerShell window showing the SUMMARY table and "ALL STEPS PASSED"</div>
+<p>The log also contains a few FFmpeg lines such as "Failed to set value '0:a:0' for option 'map'" and "Error opening output files: Invalid argument". These are expected: they come from the integration test that feeds the system a deliberately broken soundtrack (Integration Testing 3, case 4), and that test passes because the system records the error and continues with the video frames.</p>
+<p>Excerpt from <code>run.log</code>:</p>
+<pre>DEEP TRUTH - AUTOMATED TEST EVIDENCE
+Started   : 2026-12-04 21:04:50 +05:00
+OS        : Microsoft Windows 10 Pro
+PowerShell: 5.1.19041.7844
+Python    : Python 3.10.11
+Node.js   : v22.20.0
+FFmpeg    : ffmpeg version 8.1.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers
+Git commit: dad646f
+Git state : 42 changed/untracked path(s)
+...
+STEP: Backend + pipeline regression suite (pytest)
+============== 94 passed, 6 subtests passed in 195.50s (0:03:15) ==============
+RESULT: PASS  (exit code 0, 203.9 s)
+STEP: Web console type-check (tsc --noEmit)
+RESULT: PASS  (exit code 0, 17.5 s)
+STEP: Web console lint (eslint app)
+eslint: 0 errors, 0 warnings
+RESULT: PASS  (exit code 0, 39.6 s)
+STEP: Extension type-check (tsc --noEmit)
+RESULT: PASS  (exit code 0, 6.7 s)
+STEP: Extension build (esbuild)
+RESULT: PASS  (exit code 0, 1.5 s)
+STEP: End-to-end model run on TEST media (CPU)
+RESULT: PASS  (exit code 0, 691.6 s)
+STEP: Known-origin media through the worker's analysis path (CPU)
+RESULT: PASS  (exit code 0, 3,872.3 s)
+ALL STEPS PASSED
+Finished  : 2026-12-04 22:25:15 +05:00</pre>
+
+<h2>5.9 Summary of Testing</h2>
+<table><thead><tr><th>Level</th><th>Checks</th><th>Passed</th><th>Failed</th></tr></thead><tbody>
+<tr><td>Unit tests (including the 7 SRM and 3 fitted-head tests)</td><td>59</td><td>59</td><td>0</td></tr>
+<tr><td>Functional tests (software behaviour through the API)</td><td>21</td><td>21</td><td>0</td></tr>
+<tr><td>Integration tests</td><td>14</td><td>14</td><td>0</td></tr>
+<tr><td><b>Total automated tests</b></td><td><b>94</b></td><td><b>94</b></td><td><b>0</b></td></tr>
+<tr><td>Regression suite on the code before the fixes</td><td>52</td><td>24</td><td>28 (expected: proves the tests detect the defects)</td></tr>
+<tr><td>Static checks (2 type-checks, lint, build)</td><td>4</td><td>4</td><td>0</td></tr>
+<tr><td>Model runs (3 TEST files + 3 known-origin files)</td><td>6</td><td>6 completed</td><td>0 errors</td></tr>
+<tr><td>Model verdicts on known-origin media (Functional Testing 4)</td><td>8</td><td>3</td><td>5</td></tr>
+</tbody></table>
+<p>The software around the models, meaning validation, queueing, caching, retrying, storage and reporting, behaved as designed in every automated test, including the fourteen defects found in review. The model verdicts improved since the 60% stage, but they show that detection quality on real-world media is still the main weakness of the current version. Chapter 6 treats this as the priority for future work.</p>
+
+<!-- ===================================================================== -->
+<h1>6. Chapter 6: Conclusion and Future Work</h1>
+
+<h2>6.1 Conclusion</h2>
+<p>Deep Truth set out to give ordinary people a way to check whether a picture, clip or voice recording is real without leaving the page they are on. Chapter 1 described the problem: manipulated media spreads in seconds, but the tools that can expose it are slow, technical, and not part of how people actually browse. We answered with a complete system. A Chrome extension finds media on a page and sends it for analysis. A FastAPI gateway checks the file, a Redis-backed queue hands the work to Celery workers, and a set of trained models examines the content. The result comes back as a colour-coded verdict, and a web console keeps the case history and produces a PDF report.</p>
+
+<p>Looking back at the objectives, most of the engineering goals were reached. One-click verification from the browser (BO-1) works end to end. The gateway validates files by their real content, stores them safely, limits abusive clients, and answers repeat submissions from a cache without running any model again (BO-3 and BO-6, in part). Analysis runs in the background through a queue with parallel workers and automatic retries, so the interface never freezes while a video is processed (BO-6). The detection side combines eight image checkpoints, six video checkpoints, four WavLM-based audio checkpoints and an SRM noise stream, and each modality is now combined by a trained fusion head. The audio-visual fusion that was missing at 60% now exists: a video with sound is judged by a head that can say whether the picture, the voice or both look edited, and it falls back to the frames alone when the soundtrack cannot be used (BO-7). Image cases also return an artifact map showing which regions drove the verdict (BO-5), and the dashboard turns the evidence into a downloadable forensic report that shows how many checkpoints agree with the verdict instead of a fixed confidence (BO-5 and BO-9).</p>
+
+<p>For the 100% submission we also tested our own work much harder. A structured code evaluation found fourteen defects. Two were security-critical: an uploaded file could be served back as a web page (stored XSS), and any client could attach a verdict to an unrelated URL (cache poisoning). All fourteen were fixed, and each has a regression test. The regression suite fails 28 times on the old code and passes completely on the new code, which shows the tests really detect the defects. All 94 automated tests, two type-checks, lint and the extension build are reproduced with one PowerShell command, and the evidence folder is included with the submission (Chapter 5).</p>
+
+<p>We also want to be honest about where the project falls short, because a forensic tool that overstates its certainty does more harm than good.</p>
+<ul>
+<li><b>Detection accuracy on real-world media is not yet good enough.</b> On the three files of known origin, two of the three case verdicts are now correct, against one at 60%. The AI-generated image is now detected (85.90%), but a genuine phone video is still flagged as manipulated (99.92%), and the audio checkpoints still rate its real recording as fake. Across all eight engine checks, 3 are correct, against 2 at 60%. The models were trained on research datasets and do not generalise well to compressed, phone-recorded media.</li>
+<li><b>The audio and video results are now combined, but the combination is not yet explained well.</b> The audio head can contradict all of its own checkpoints (Section 5.6), and the fused score is a decision index centred on a trained cut-off, not a calibrated probability.</li>
+<li><b>The response time target was not met.</b> The report targets 5–15 seconds. On a CPU-only machine an image took about 60 to 75 seconds and a video about 500 to 850 seconds, and a long video is judged on at most 16 seconds of content. A GPU would help, but this was not measured.</li>
+<li><b>Privacy goal BO-8 is only partly achieved.</b> Uploaded media is saved on the server rather than kept only in memory.</li>
+<li><b>Access control is basic.</b> The login screen only records who is operating the console; the API has no real authentication, and verdicts can be edited through the API.</li>
+</ul>
+<p>Even with these limits, the project delivers something concrete. The infrastructure for collecting, validating, queueing, analysing and reporting on media is complete, tested, and ready to take better models. When a stronger detector or a recalibrated head is trained, it can be plugged into the same pipeline without redesigning the system, and the same PowerShell command will show whether anything broke.</p>
+
+<h2>6.2 Future Work</h2>
+<p>The work we would do next falls into the following groups, roughly in order of importance.</p>
+
+<h3>Improving detection quality</h3>
+<ul>
+<li>Build a labelled test set of at least a hundred real and a hundred fake items per modality, including phone-recorded and WhatsApp- or Instagram-compressed media, and report accuracy, AUC, precision, recall and confusion matrices for every checkpoint and for every fusion head.</li>
+<li>Recalibrate the fusion heads on that test set so that their output is a real probability, and report a confidence interval with each verdict instead of the checkpoint agreement alone.</li>
+<li>Retrain or fine-tune the whole-frame video model on current generators such as Sora, Veo, Kling and Runway, since fully generated video is the threat our report is built around, and add compression and re-encoding augmentation during training.</li>
+<li>Retrain the audio checkpoints with more genuine phone and microphone speech, so that ordinary recordings stop looking unusual to the in-the-wild and fake-or-real checkpoints.</li>
+<li>Show the margin features the heads actually use, or an explanation of disagreements, on the report page.</li>
+<li>Replace or retrain the SRM stream so that it targets AI-generated images and not only splicing, or leave it as supporting information only.</li>
+</ul>
+
+<h3>Completing the fusion layer</h3>
+<ul>
+<li>Use the audio-visual head's category (audio edited, video edited, both) more prominently in the report, and add a lip-sync check between speech and mouth movement to strengthen it.</li>
+<li>Sample video at one to two frames per second, as the report describes, with extra windows where faces and speech appear, instead of a fixed maximum of four windows.</li>
+</ul>
+
+<h3>Security, privacy and trust</h3>
+<ul>
+<li>Add real authentication (for example JWT-based login), check that a user can only open their own cases, and serve evidence files through an endpoint that checks permission.</li>
+<li>Make the model verdict read-only, keep a separate analyst override field, and record every change in an append-only audit log, so that a report can be defended as evidence.</li>
+<li>Expire URL-to-verdict links after a set time. (Linking a URL only when the server itself downloaded the media, planned at 60%, is now done.)</li>
+<li>Process media in memory and delete it after analysis, as BO-8 requires, with an option for the user to keep a case.</li>
+</ul>
+
+<h3>Performance and scale</h3>
+<ul>
+<li>Run the workers on GPU hardware, keep the models loaded between jobs, and measure latency against the 5–15 second target; consider smaller distilled models for the first quick verdict, followed by a deeper analysis in the background.</li>
+<li>Move from SQLite to PostgreSQL, run Redis as a managed service, and load-test with 50 concurrent users to check PER-2.</li>
+<li>Deploy behind HTTPS with several API instances and containerise the services for easy deployment. Run the PowerShell test suite automatically on every change (continuous integration).</li>
+</ul>
+
+<h3>User experience and reach</h3>
+<ul>
+<li>Run a usability study with students and journalists, and adjust the badge wording and colours according to their feedback.</li>
+<li>Add Firefox and Edge support, a mobile companion app, and platform-specific handling for Instagram, YouTube and X.</li>
+<li>Show explanations that ordinary users understand, such as which part of the picture looks synthetic and how many models agree, so that "inconclusive" results are clearly presented.</li>
+</ul>
+
+<h3>Longer-term research directions</h3>
+<ul>
+<li>Add provenance signals such as C2PA content credentials and watermark detection as an additional evidence stream.</li>
+<li>Use continual learning, so that new generators can be added without retraining everything from scratch, and report confidence intervals along with each verdict.</li>
+<li>Explore explainable detection with large multimodal models that localise and describe the manipulation in words.</li>
+</ul>
+
+<!-- ===================================================================== -->
+<h1>Chapter 7: References</h1>
+
+<h3>Academic and Research Papers (already in the report)</h3>
+<ul>
+<li>[1] A. Al-Dhamari et al. "Detection of Deepfake Media Using a Hybrid CNN–RNN Model and Particle Swarm Optimization (PSO) Algorithm." MDPI Applied Sciences, vol. 13, no. 4, pp. 99-115, 2024.</li>
+<li>[2] H. Zhang et al. "Two-Stream Feature Domain Fusion Network (TSFF-Net) for Deep Face Forgery Video Detection." PLOS ONE, vol. 19, no. 12, Dec. 2024. Internet: https://doi.org/10.1371/journal.pone.0311366</li>
+<li>[3] SIDA Team. "SIDA: Social Media Image Detection, Localization and Explanation with Large Multimodal Models." Proc. CVPR, 2025, pp. 32427-32435.</li>
+</ul>
+
+<h3>Models and Methods</h3>
+<ul>
+<li>[4] A. Dosovitskiy et al. "An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale." Proc. International Conference on Learning Representations (ICLR), 2021.</li>
+<li>[5] A. Arnab et al. "ViViT: A Video Vision Transformer." Proc. IEEE/CVF International Conference on Computer Vision (ICCV), 2021, pp. 6836-6846.</li>
+<li>[6] E. J. Hu et al. "LoRA: Low-Rank Adaptation of Large Language Models." Proc. International Conference on Learning Representations (ICLR), 2022.</li>
+<li>[7] S. Chen et al. "WavLM: Large-Scale Self-Supervised Pre-Training for Full Stack Speech Processing." IEEE Journal of Selected Topics in Signal Processing, vol. 16, no. 6, pp. 1505-1518, 2022.</li>
+<li>[8] J. Fridrich and J. Kodovsky. "Rich Models for Steganalysis of Digital Images." IEEE Transactions on Information Forensics and Security, vol. 7, no. 3, pp. 868-882, Jun. 2012.</li>
+<li>[9] R. R. Selvaraju et al. "Grad-CAM: Visual Explanations from Deep Networks via Gradient-Based Localization." Proc. IEEE International Conference on Computer Vision (ICCV), 2017, pp. 618-626.</li>
+<li>[10] K. Zhang, Z. Zhang, Z. Li and Y. Qiao. "Joint Face Detection and Alignment Using Multitask Cascaded Convolutional Networks." IEEE Signal Processing Letters, vol. 23, no. 10, pp. 1499-1503, Oct. 2016.</li>
+<li>[34] T. Chen and C. Guestrin. "XGBoost: A Scalable Tree Boosting System." Proc. 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining, 2016, pp. 785-794. <i>(new)</i></li>
+</ul>
+
+<h3>Datasets for Training and Benchmarking</h3>
+<ul>
+<li>[11] A. Rössler et al. "FaceForensics++: Learning to Detect Manipulated Facial Images." Proc. IEEE/CVF International Conference on Computer Vision (ICCV), 2019, pp. 1-11.</li>
+<li>[12] B. Dolhansky et al. "The DeepFake Detection Challenge (DFDC) Dataset." arXiv:2006.07397, 2020.</li>
+<li>[13] Y. Li et al. "Celeb-DF: A Large-Scale Challenging Dataset for DeepFake Forensics." Proc. IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), 2020, pp. 3207-3216.</li>
+<li>[14] L. Jiang et al. "DeeperForensics-1.0: A Large-Scale Dataset for Real-World Face Forgery Detection." Proc. IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), 2020, pp. 2889-2898.</li>
+<li>[15] B. Zi et al. "WildDeepfake: A Challenging Real-World Dataset for Deepfake Detection." Proc. ACM International Conference on Multimedia, 2020, pp. 2382-2390.</li>
+<li>[16] M. Zhu et al. "GenImage: A Million-Scale Benchmark for Detecting AI-Generated Image." Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track, 2023.</li>
+<li>[17] X. Wang et al. "ASVspoof 2019: A Large-Scale Public Database of Synthesized, Converted and Replayed Speech." Computer Speech &amp; Language, vol. 64, art. 101114, Nov. 2020.</li>
+<li>[18] N. M. Müller et al. "Does Audio Deepfake Detection Generalize?" Proc. Interspeech, 2022, pp. 2783-2787. (In-the-Wild dataset)</li>
+<li>[19] J. Dong, W. Wang and T. Tan. "CASIA Image Tampering Detection Evaluation Database." Proc. IEEE China Summit and International Conference on Signal and Information Processing (ChinaSIP), 2013, pp. 422-426.</li>
+<li>[35] X. Liu et al. "ASVspoof 2021: Towards Spoofed and Deepfake Speech Detection in the Wild." IEEE/ACM Transactions on Audio, Speech, and Language Processing, vol. 31, pp. 2507-2522, 2023. <i>(new)</i></li>
+<li>[36] J. Frank and L. Schönherr. "WaveFake: A Data Set to Facilitate Audio Deepfake Detection." Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track, 2021. <i>(new)</i></li>
+<li>[37] R. Reimao and V. Tzerpos. "FoR: A Dataset for Synthetic Speech Detection." Proc. International Conference on Speech Technology and Human-Computer Dialogue (SpeD), 2019. <i>(new)</i></li>
+</ul>
+
+<h3>Industry Standards and Regulatory Specifications (already in the report)</h3>
+<ul>
+<li>[20] IEEE Standards Association. "Biometrics — Identity Attributes Verification Services — Part 1: IAVS services." IEEE Standard 24748-1, Jan. 2026.</li>
+<li>[21] IEEE. "Standard for Online Age Verification and Biometric Age Estimation." IEEE 2089.1™, 2026. Internet: https://standards.ieee.org</li>
+<li>[22] ISO/IEC/IEEE. "Systems and software engineering — Life cycle processes — Requirements engineering." ISO/IEC/IEEE 29148:2018, 2018.</li>
+</ul>
+
+<h3>Technical Frameworks and Online Resources</h3>
+<ul>
+<li>[23] Vercel. "Next.js Documentation." Internet: https://nextjs.org/docs, 2026 [Accessed May 6, 2026].</li>
+<li>[24] S. Ramírez. "FastAPI Framework Documentation." Internet: https://fastapi.tiangolo.com, 2026 [Accessed May 6, 2026].</li>
+<li>[25] OpenCV Team. "OpenCV-Python Tutorials." Internet: https://docs.opencv.org, 2025 [Accessed May 6, 2026].</li>
+<li>[26] Celery Project. "Celery: Distributed Task Queue Documentation." Internet: https://docs.celeryq.dev [Accessed 2026].</li>
+<li>[27] Redis Ltd. "Redis Documentation." Internet: https://redis.io/docs [Accessed 2026].</li>
+<li>[28] A. Paszke et al. "PyTorch: An Imperative Style, High-Performance Deep Learning Library." Advances in Neural Information Processing Systems (NeurIPS), vol. 32, 2019.</li>
+<li>[29] T. Wolf et al. "Transformers: State-of-the-Art Natural Language Processing." Proc. EMNLP: System Demonstrations, 2020, pp. 38-45.</li>
+<li>[30] Hugging Face. "PEFT: Parameter-Efficient Fine-Tuning." Internet: https://github.com/huggingface/peft [Accessed 2026].</li>
+<li>[31] ReportLab Inc. "ReportLab PDF Toolkit User Guide." Internet: https://docs.reportlab.com [Accessed 2026].</li>
+<li>[32] Google. "Chrome Extensions: Manifest V3 Documentation." Internet: https://developer.chrome.com/docs/extensions [Accessed 2026].</li>
+<li>[33] OWASP Foundation. "Server-Side Request Forgery Prevention Cheat Sheet." Internet: https://cheatsheetseries.owasp.org [Accessed 2026].</li>
+<li>[38] OWASP Foundation. "File Upload Cheat Sheet." Internet: https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html [Accessed Dec. 2026]. <i>(new)</i></li>
+<li>[39] pytest-dev. "pytest Documentation." Internet: https://docs.pytest.org [Accessed Dec. 2026]. <i>(new)</i></li>
+</ul>
+<p class="pend">References [34]–[39] are new. If your report numbers references in order of first citation, renumber them and update the citations in the text.</p>
+
+</body></html>

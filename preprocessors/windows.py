@@ -76,14 +76,55 @@ def video_branches(cap, starts, fps, total):
     return dict(full=stack(full), face=stack(face), face_frames=stack(hits).sum(axis=1).tolist())
 
 
+#: Audio and video durations closer than this share one timeline, so the
+#: audio-visual head can compare the same four seconds of both streams. Small
+#: gaps are normal (AAC priming, a trailing frame) and must not split them.
+AV_SYNC_TOLERANCE_S = 0.5
+
+
+def _audio_windows(wave, starts):
+    samples = []
+    for sec in starts:
+        first = round(sec*16000)
+        part = wave[first:first+64000]
+        samples.append(np.pad(part, (0, 64000-len(part))))
+    return samples
+
+
 def prepare(path, info, wanted):
+    """Decode the windows each wanted branch needs.
+
+    The video branch is sampled across the *video's* duration and the audio
+    branch across the *audio's*. Previously both used min(audio, video), so a
+    12 s clip with 1 s of sound had its video judged on the first 4 s only,
+    and the audio window was mostly zero padding. When the two durations
+    agree (within AV_SYNC_TOLERANCE_S) they share one timeline, which is what
+    the audio-visual head needs; when they do not, `audio_starts` differs from
+    `starts` and the pipeline scores the streams separately.
+
+    A broken or empty audio track no longer sinks the video: when video is
+    also wanted the audio failure is recorded in `audio_error` and the video
+    windows are still produced.
+    """
     import cv2
     with tempfile.TemporaryDirectory() as tmp:
-        wave = decode_audio(path, Path(tmp)/"mono.f32") if info.has_audio else None
-        cap = cv2.VideoCapture(str(path)) if info.kind=="video" else None
+        wave, audio_error = None, None
+        if "audio" in wanted:
+            if not info.has_audio:
+                audio_error = "Missing audio stream"
+            else:
+                try:
+                    wave = decode_audio(path, Path(tmp)/"mono.f32")
+                except Exception as exc:  # noqa: BLE001 — reported, not fatal for video
+                    audio_error = f"Audio could not be decoded: {exc}"
+            if audio_error and "video" not in wanted:
+                raise ValueError(audio_error)
+        cap = cv2.VideoCapture(str(path)) if "video" in wanted and info.kind == "video" else None
         try:
-            duration = len(wave)/16000 if wave is not None else float("inf")
-            if cap is not None:
+            audio_duration = len(wave)/16000 if wave is not None else None
+            video_duration = None
+            if "video" in wanted:
+                if cap is None: raise ValueError("Missing video stream")
                 fps, total = cap.get(cv2.CAP_PROP_FPS), int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
                 if not np.isfinite(fps) or fps <= 0:
                     raise ValueError("Video is missing a usable frame rate")
@@ -96,20 +137,23 @@ def prepare(path, info, wanted):
                     if not total:
                         raise ValueError("Video contains no decodable frames")
                     cap = cv2.VideoCapture(str(path))
-                duration = min(duration,total/fps)
-            if not np.isfinite(duration): raise ValueError("No usable stream")
-            starts = window_starts(duration)
-            data = {"starts": starts.tolist()}
-            if "audio" in wanted:
-                if wave is None: raise ValueError("Missing audio stream")
-                samples = []
-                for sec in starts:
-                    first = round(sec*16000)
-                    part = wave[first:first+64000]
-                    samples.append(np.pad(part,(0,64000-len(part))))
-                data["samples"] = samples
+                video_duration = total/fps
+
+            if video_duration is not None and audio_duration is not None                     and abs(video_duration - audio_duration) <= AV_SYNC_TOLERANCE_S:
+                starts = audio_starts = window_starts(min(video_duration, audio_duration))
+            else:
+                starts = window_starts(video_duration if video_duration is not None
+                                       else audio_duration)
+                audio_starts = (window_starts(audio_duration)
+                                if audio_duration is not None else None)
+
+            data = {"starts": np.asarray(starts, dtype=float)}
+            if wave is not None:
+                data["audio_starts"] = np.asarray(audio_starts, dtype=float)
+                data["samples"] = _audio_windows(wave, audio_starts)
+            if audio_error:
+                data["audio_error"] = np.asarray(audio_error)
             if "video" in wanted:
-                if cap is None: raise ValueError("Missing video stream")
                 data.update(video_branches(cap, starts, fps, total))
             return data
         finally:
@@ -130,7 +174,7 @@ class WindowPreprocessor(Preprocessor):
         info = probe(source_path)
         wanted = list(modalities) if modalities else [
             k for k, present in (("video", info.kind=="video"), ("audio", info.has_audio)) if present]
-        folder = self.store.subdir(media_key, "windows_v1")
+        folder = self.store.subdir(media_key, "windows_v2")
         cache = folder / ("_".join(sorted(wanted)) + ".npz")
         if force or not cache.exists():
             data = prepare(source_path, info, wanted)
@@ -145,5 +189,9 @@ class WindowPreprocessor(Preprocessor):
         with np.load(cache, allow_pickle=False) as arrays:
             data = {k: arrays[k] for k in arrays.files}
         data["starts"] = data["starts"].tolist()
+        if "audio_starts" in data:
+            data["audio_starts"] = data["audio_starts"].tolist()
+        if "audio_error" in data:
+            data["audio_error"] = str(data["audio_error"])
         data["full_frames_path"] = str(cache)  # output directory for the CAM overlay
         return data

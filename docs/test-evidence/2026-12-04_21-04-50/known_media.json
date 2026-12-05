@@ -1,0 +1,228 @@
+[
+  {
+    "file": "valor_ai_image.jpg",
+    "media_type": "image",
+    "seconds": 74.7,
+    "risk": 85.9,
+    "status": "manipulated",
+    "rows": [
+      {
+        "model": "genimage",
+        "score": 34.07,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "mscocoai",
+        "score": 33.23,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "wildrf",
+        "score": 58.66,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "commforensics",
+        "score": 53.63,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "ntire",
+        "score": 99.65,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "dff",
+        "score": 43.24,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "ffpp",
+        "score": 87.43,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "ffpp_facecrop",
+        "score": 28.12,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "Image Ensemble (fused)",
+        "score": 85.9,
+        "label": "Highly likely manipulated",
+        "verdict": "FAKE",
+        "verdict_label": "Highly likely manipulated",
+        "agreement": {
+          "agree": 4,
+          "total": 8
+        }
+      },
+      {
+        "model": "SRM Noise Analysis (secondary)",
+        "score": 44.43,
+        "label": "INFO",
+        "signal": "srm_noise"
+      }
+    ]
+  },
+  {
+    "file": "2nd video.mp4",
+    "media_type": "video",
+    "seconds": 846.2,
+    "risk": 99.98,
+    "status": "manipulated",
+    "rows": [
+      {
+        "model": "celebdf_v2",
+        "score": 80.41,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "ffpp",
+        "score": 98.9,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "dfdc",
+        "score": 66.11,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "wilddeepfake",
+        "score": 43.91,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "deeperforensics",
+        "score": 94.65,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "genvideo",
+        "score": 17.27,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "asvspoof2021df",
+        "score": 22.28,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "wavefake",
+        "score": 58.24,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "in-the-wild",
+        "score": 45.12,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "the-fake-or-real-dataset",
+        "score": 0.0,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "Video Ensemble (fused)",
+        "score": 99.98,
+        "label": "Highly likely manipulated",
+        "verdict": "FAKE",
+        "verdict_label": "Highly likely manipulated",
+        "agreement": {
+          "agree": 5,
+          "total": 10
+        },
+        "audio_score": 0.8572968756032048,
+        "video_score": 0.7068778178733494,
+        "decision_score": 8.563260406873447,
+        "decision_cutoff": 0.029193465279832485
+      },
+      {
+        "model": "SRM Noise Analysis (secondary)",
+        "score": 38.38,
+        "label": "INFO",
+        "signal": "srm_noise"
+      }
+    ]
+  },
+  {
+    "file": "WhatsApp Video 2026-05-06 at 03.35.16.mp4",
+    "media_type": "video",
+    "seconds": 2938.2,
+    "risk": 99.92,
+    "status": "manipulated",
+    "rows": [
+      {
+        "model": "celebdf_v2",
+        "score": 6.26,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "ffpp",
+        "score": 58.72,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "dfdc",
+        "score": 63.1,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "wilddeepfake",
+        "score": 93.1,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "deeperforensics",
+        "score": 90.22,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "genvideo",
+        "score": 4.61,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "asvspoof2021df",
+        "score": 100.0,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "wavefake",
+        "score": 100.0,
+        "label": "SYNTHETIC"
+      },
+      {
+        "model": "in-the-wild",
+        "score": 42.32,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "the-fake-or-real-dataset",
+        "score": 0.0,
+        "label": "AUTHENTIC"
+      },
+      {
+        "model": "Video Ensemble (fused)",
+        "score": 99.92,
+        "label": "Highly likely manipulated",
+        "verdict": "FAKE",
+        "verdict_label": "Highly likely manipulated",
+        "agreement": {
+          "agree": 6,
+          "total": 10
+        },
+        "audio_score": 0.9443359977328917,
+        "video_score": 0.5121033227857453,
+        "decision_score": 7.110894204090108,
+        "decision_cutoff": 0.029193465279832485
+      },
+      {
+        "model": "SRM Noise Analysis (secondary)",
+        "score": 58.01,
+        "label": "INFO",
+        "signal": "srm_noise"
+      }
+    ]
+  }
+]

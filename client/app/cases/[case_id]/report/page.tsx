@@ -27,7 +27,7 @@ import { useCase } from "@/app/hooks/use-cases";
 import { downloadCaseReport, formatBytes, resolveMediaUrl } from "@/app/lib/api-client";
 import { cn } from "@/app/lib/utils";
 import { VERDICT, riskTone } from "@/app/shared/schema";
-import { engineNameFor, explainEvidence, readAnalysis } from "@/app/lib/analysis";
+import { agreementText, engineNameFor, explainEvidence, readAnalysis } from "@/app/lib/analysis";
 
 export default function ReportPage() {
   const params = useParams<{ case_id: string }>();
@@ -120,7 +120,7 @@ export default function ReportPage() {
             <Button
               onClick={() => downloadReport(c.caseId)}
               disabled={downloading}
-              className="glow-brand bg-indigo-600 text-white hover:bg-indigo-500"
+              className="glow-brand bg-indigo-600 text-snow hover:bg-indigo-500"
             >
               {downloading ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -232,7 +232,7 @@ export default function ReportPage() {
                     <th scope="col" className="py-2 font-medium">Engine</th>
                     <th scope="col" className="py-2 font-medium">Finding</th>
                     <th scope="col" className="py-2 text-right font-medium">Model score</th>
-                    <th scope="col" className="py-2 text-right font-medium">Engine confidence</th>
+                    <th scope="col" className="py-2 text-right font-medium">Checkpoint agreement</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70 print:divide-slate-200">
@@ -259,7 +259,7 @@ export default function ReportPage() {
                     </td>
                     <td className="tabular py-2.5 text-right text-slate-400 print:text-slate-600">
                       {summary.confidence > 0
-                        ? `${(summary.confidence * 100).toFixed(0)}%`
+                        ? (agreementText(summary.evidence) ?? "—")
                         : "not contributing"}
                     </td>
                   </tr>

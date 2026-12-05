@@ -103,9 +103,16 @@ class Pipeline:
 
         if {"audio", "video"}.issubset(result.inferences):
             audio, video = (result.inferences[k] for k in ("audio", "video"))
-            if "features" in audio and "features" in video:
-                if audio["window_starts"] != video["window_starts"]:
-                    raise ValueError("Audio and video timelines differ")
+            if "features" in audio and "features" in video                     and audio["window_starts"] != video["window_starts"]:
+                # The soundtrack and the picture cover different spans (e.g.
+                # 1 s of audio on a 12 s clip). The AV head compares the same
+                # seconds of both streams, so it cannot be applied; each
+                # stream keeps its own score instead. This used to raise and
+                # discard the whole analysis.
+                result.warnings.append(
+                    "audio and video durations differ; audio-visual fusion "
+                    "skipped and the streams were scored separately")
+            elif "features" in audio and "features" in video:
                 score, evidence = av_score({**audio["features"], **video["features"]})
                 verdict, label = score_verdict(score, threshold)
                 result.inferences["av"] = _ir_to_dict(InferenceResult(
@@ -125,10 +132,8 @@ class Pipeline:
         untouched but carry synthesised speech, and analysing only the frames
         would report it clean.
 
-        Note this only applies when `modalities` is left unspecified.
-        VisualForensicsEngine passes `modalities=["video"]` explicitly, so the
-        server's per-case routing is unaffected; this governs cli.py and any
-        direct Pipeline use.
+        The server's VisualForensicsEngine leaves `modalities` unspecified, so
+        a video case with sound runs both branches and the audio-visual head.
         """
         if info.kind == "video":
             return ["video", "audio"] if info.has_audio else ["video"]

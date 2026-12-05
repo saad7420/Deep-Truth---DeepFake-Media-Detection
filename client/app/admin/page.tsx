@@ -20,11 +20,11 @@ import {
   Server,
   SlidersHorizontal,
   Sparkles,
+  Server as ServerIcon,
 } from "lucide-react";
 
 import AppShell from "@/app/components/AppShell";
 import {
-  ErrorState,
   MetaRow,
   PageHeader,
   Panel,
@@ -110,6 +110,7 @@ export default function AdminPage() {
     <AppShell width="wide">
       <PageHeader
         eyebrow="System"
+        icon={ServerIcon}
         title="Configuration"
         description="Live state of the detection service and the settings it's running with."
       />

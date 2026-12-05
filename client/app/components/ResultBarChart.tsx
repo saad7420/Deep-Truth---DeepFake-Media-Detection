@@ -16,6 +16,7 @@ import { ChevronDown, FlaskConical, Info, ShieldQuestion } from "lucide-react";
 
 import { cn } from "@/app/lib/utils";
 import {
+  agreementText,
   explainEvidence,
   readAnalysis,
   verdictFromRisk,
@@ -55,11 +56,7 @@ export function ConfidenceBar({
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-    if (reduced) {
-      setWidth(clamped);
-      return;
-    }
-    const t = setTimeout(() => setWidth(clamped), delay + 60);
+    const t = setTimeout(() => setWidth(clamped), reduced ? 0 : delay + 60);
     return () => clearTimeout(t);
   }, [clamped, delay]);
 
@@ -168,8 +165,8 @@ export function ResultBarChart({
         {summary?.modelVersion && !neutral && (
           <p className="font-mono text-[10px] tracking-wide text-slate-600">
             {summary.modelName} · {summary.modelVersion}
-            {summary.confidence > 0 && (
-              <> · engine confidence {(summary.confidence * 100).toFixed(0)}%</>
+            {summary.confidence > 0 && agreementText(summary.evidence) && (
+              <> · {agreementText(summary.evidence)}</>
             )}
           </p>
         )}

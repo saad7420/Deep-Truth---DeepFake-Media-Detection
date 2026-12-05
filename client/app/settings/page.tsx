@@ -9,9 +9,15 @@
    instead of as a control that does nothing.
    ========================================================================= */
 
-import { useEffect, useState } from "react";
-import { Check, Loader2, Plug, RotateCcw, Save, User } from "lucide-react";
+import {
+  Loader2,
+  Plug,
+  RotateCcw,
+  User,
+  UserCog as UserCogIcon,
+} from "lucide-react";
 
+import Link from "next/link";
 import AppShell from "@/app/components/AppShell";
 import {
   MetaRow,
@@ -21,11 +27,11 @@ import {
   SectionRule,
 } from "@/app/components/Primitives";
 import { Button } from "@/app/components/ui/button";
-import { Input } from "@/app/components/ui/input";
 import { useAuth } from "@/app/hooks/use-auth";
 import { useHealth } from "@/app/hooks/use-cases";
 import { useToast } from "@/app/hooks/use-toast";
 import { API_BASE, API_ORIGIN, MAX_FILE_MB } from "@/app/lib/api-client";
+import { useStored, writeStored } from "@/app/lib/local-store";
 import { cn } from "@/app/lib/utils";
 
 const PREFS_KEY = "deeptruth.prefs";
@@ -43,53 +49,20 @@ const DEFAULT_PREFS: Prefs = {
 };
 
 export default function SettingsPage() {
-  const { operator, signIn } = useAuth();
+  const { account } = useAuth();
   const { toast } = useToast();
   const { data: health, isError, refetch, isFetching } = useHealth();
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
-  const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    if (operator) {
-      setName(operator.name);
-      setEmail(operator.email);
-    }
-    try {
-      const raw = localStorage.getItem(PREFS_KEY);
-      if (raw) setPrefs({ ...DEFAULT_PREFS, ...(JSON.parse(raw) as Prefs) });
-    } catch {
-      /* fall back to defaults */
-    }
-  }, [operator]);
-
-  function saveProfile() {
-    if (!name.trim() || !email.trim()) {
-      toast({
-        title: "Name and email are required",
-        description: "Both are stamped on the cases you open.",
-        variant: "destructive",
-      });
-      return;
-    }
-    signIn({ ...operator, name: name.trim(), email: email.trim() });
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-    toast({ title: "Settings saved", description: "Your profile and preferences are up to date." });
-  }
+  // Preferences are read straight from localStorage (lib/local-store.ts).
+  const storedPrefs = useStored<Partial<Prefs>>(PREFS_KEY);
+  const prefs: Prefs = { ...DEFAULT_PREFS, ...(storedPrefs ?? {}) };
 
   function updatePref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
-    const next = { ...prefs, [key]: value };
-    setPrefs(next);
-    localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+    writeStored(PREFS_KEY, { ...prefs, [key]: value });
   }
 
   function resetPrefs() {
-    setPrefs(DEFAULT_PREFS);
-    localStorage.setItem(PREFS_KEY, JSON.stringify(DEFAULT_PREFS));
+    writeStored(PREFS_KEY, DEFAULT_PREFS);
     toast({ title: "Preferences reset", description: "Back to the console defaults." });
   }
 
@@ -99,61 +72,32 @@ export default function SettingsPage() {
     <AppShell width="default">
       <PageHeader
         eyebrow="Account"
+        icon={UserCogIcon}
         title="Settings"
-        description="Your operator profile and how this console behaves."
+        description="Your account and how this console behaves."
       />
 
-      {/* ── Profile ───────────────────────────────────────────────────────── */}
+      {/* ── Account ───────────────────────────────────────────────────────── */}
       <Panel className="overflow-hidden">
         <PanelHeading
           icon={User}
-          title="Operator profile"
-          hint="Stamped on every case you open, so an investigation can be traced back to a person"
+          title="Account"
+          hint="Your name is stamped on every case you open"
+          action={
+            <Link href="/plans" className="text-sm font-semibold text-indigo-400 hover:text-indigo-300">
+              Manage plan
+            </Link>
+          }
         />
-        <div className="space-y-5 p-5">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Display name" htmlFor="op-name">
-              <Input
-                id="op-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Ramish Naseer"
-                className="h-10 border-slate-800 bg-slate-950 text-sm text-white placeholder:text-slate-600 focus-visible:ring-indigo-500"
-              />
-            </Field>
-
-            <Field label="Email" htmlFor="op-email">
-              <Input
-                id="op-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="analyst@example.com"
-                className="h-10 border-slate-800 bg-slate-950 text-sm text-white placeholder:text-slate-600 focus-visible:ring-indigo-500"
-              />
-            </Field>
-          </div>
-
-          <div className="divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-slate-950 px-4 py-2">
-            <MetaRow label="Operator ID" value={operator?.id ?? "—"} />
-            <MetaRow label="Role" value={<span className="capitalize">{operator?.role ?? "—"}</span>} />
-            <MetaRow label="Clearance" value={operator?.clearance ?? "—"} />
-          </div>
-
-          <p className="text-[11px] leading-relaxed text-slate-600">
-            The analysis service has no accounts of its own, so this profile is stored in your
-            browser and sent along with each upload as an attribution field.
-          </p>
-
-          <div className="flex justify-end">
-            <Button
-              onClick={saveProfile}
-              className="glow-brand bg-indigo-600 text-white hover:bg-indigo-500"
-            >
-              {saved ? <Check className="mr-2 h-4 w-4" /> : <Save className="mr-2 h-4 w-4" />}
-              {saved ? "Saved" : "Save changes"}
-            </Button>
-          </div>
+        <div className="divide-y divide-slate-800/70 px-6 py-2">
+          <MetaRow label="Name" value={account?.name ?? "—"} mono={false} />
+          <MetaRow label="Email" value={account?.email ?? "—"} mono={false} />
+          <MetaRow label="Plan" value={account ? `${account.planName}${account.plan !== "free" ? ` · billed ${account.billing}` : ""}` : "—"} mono={false} />
+          <MetaRow
+            label="Detections this month"
+            value={account ? `${account.usage.used.toLocaleString()} / ${account.usage.limit.toLocaleString()}` : "—"}
+          />
+          <MetaRow label="Member since" value={account ? account.createdAt.slice(0, 10) : "—"} />
         </div>
       </Panel>
 
@@ -255,25 +199,6 @@ export default function SettingsPage() {
 }
 
 /* ── Local pieces ────────────────────────────────────────────────────────── */
-
-function Field({
-  label,
-  htmlFor,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={htmlFor} className="eyebrow block">
-        {label}
-      </label>
-      {children}
-    </div>
-  );
-}
 
 function Row({
   title,

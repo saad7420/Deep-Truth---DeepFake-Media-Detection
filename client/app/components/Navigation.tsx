@@ -1,258 +1,190 @@
 "use client";
 
 /* ============================================================================
-   DEEP TRUTH — CONSOLE NAVIGATION
+   DEEP TRUTH — NAVIGATION
    ----------------------------------------------------------------------------
-   One nav definition drives both the desktop rail and the mobile drawer, so a
-   route can never appear in one and not the other. Paths are lowercase
-   throughout; the previous mixed-case set (/Dashboard vs /dashboard) 404'd on
-   mobile because the two navs disagreed.
+   A single horizontal top bar (Clarity-style) for the console: logo on the
+   left, the routes in the middle, theme switch, engine status, account and the
+   primary "New analysis" pill on the right. One NAV_ITEMS list drives both the
+   desktop bar and the mobile drawer.
+
+   Removed on purpose: "Configuration" (read-only, no backend endpoint behind
+   it) and the invented operator id / clearance badge.
    ========================================================================= */
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import {
-  Activity,
-  BarChart3,
-  BookOpen,
-  Database,
-  FileSearch,
-  FolderSearch,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Settings,
-  Shield,
-  SlidersHorizontal,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, ChevronDown, LogOut, Menu, Settings, Sparkles, X } from "lucide-react";
 
-import { Button } from "@/app/components/ui/button";
+import { UsageMeter } from "@/app/components/PlanWidgets";
+import { LogoMark, ThemeToggle } from "@/app/components/Theme";
 import { useAuth } from "@/app/hooks/use-auth";
-import { useHealth } from "@/app/hooks/use-cases";
 import { cn } from "@/app/lib/utils";
-
-/* ── Route map ───────────────────────────────────────────────────────────── */
 
 interface NavItem {
   href: string;
   label: string;
-  icon: LucideIcon;
-  /** Match nested routes, e.g. /cases/CASE-123 highlights "Case History". */
+  /** Match nested routes, e.g. /cases/CASE-123 highlights "Cases". */
   prefix?: boolean;
 }
 
-interface NavGroup {
-  label: string;
-  items: NavItem[];
-}
-
-export const NAV_GROUPS: NavGroup[] = [
-  {
-    label: "Investigate",
-    items: [
-      { href: "/dashboard", label: "Command Center", icon: LayoutDashboard },
-      { href: "/forensics", label: "Forensics Hub", icon: FileSearch },
-      { href: "/cases", label: "Case History", icon: FolderSearch, prefix: true },
-      { href: "/analytics", label: "Analytics", icon: BarChart3 },
-    ],
-  },
-  {
-    label: "Evidence",
-    items: [{ href: "/vault", label: "Secure Vault", icon: Database }],
-  },
-  {
-    label: "System",
-    items: [
-      { href: "/admin", label: "Configuration", icon: SlidersHorizontal },
-      { href: "/settings", label: "Settings", icon: Settings },
-      { href: "/docs", label: "Documentation", icon: BookOpen },
-    ],
-  },
+export const NAV_ITEMS: NavItem[] = [
+  { href: "/dashboard", label: "Dashboard" },
+  { href: "/forensics", label: "Analyze" },
+  { href: "/cases", label: "Cases", prefix: true },
+  { href: "/analytics", label: "Analytics" },
+  { href: "/vault", label: "Vault" },
+  { href: "/plans", label: "Plans" },
+  { href: "/docs", label: "Docs" },
 ];
 
-function isActive(pathname: string, item: NavItem) {
-  return item.prefix ? pathname.startsWith(item.href) : pathname === item.href;
-}
+const isActive = (pathname: string, item: NavItem) =>
+  item.prefix ? pathname.startsWith(item.href) : pathname === item.href;
 
 /* ── Brand ───────────────────────────────────────────────────────────────── */
 
-function Brand() {
+export function Brand({ className }: { className?: string }) {
   return (
-    <Link href="/" className="flex items-center gap-3">
-      <div className="glow-brand flex h-9 w-9 items-center justify-center rounded-lg border border-indigo-500/40 bg-indigo-600/20">
-        <Shield className="h-5 w-5 text-indigo-400" />
-      </div>
-      <div className="leading-tight">
-        <p className="font-display text-base font-bold tracking-wide text-white">DEEP TRUTH</p>
-        <p className="font-mono text-[10px] tracking-[0.18em] text-slate-500">DEFENSE SYSTEM</p>
-      </div>
+    <Link href="/" className={cn("flex items-center gap-2.5", className)} aria-label="Deep Truth home">
+      <LogoMark className="h-8 w-8" />
+      <span className="whitespace-nowrap text-[19px] font-bold tracking-tight text-white">
+        Deep<span className="font-medium text-slate-400"> Truth</span>
+      </span>
     </Link>
   );
 }
 
-/* ── Engine status ───────────────────────────────────────────────────────────
-   Names what the operator cares about — "Analysis engine" — not the plumbing
-   behind it.
-   ------------------------------------------------------------------------- */
+/* ── Pill CTA with the green arrow dot ───────────────────────────────────── */
 
-function EngineStatus() {
-  const { data, isError, isLoading } = useHealth();
-
-  const online = !isError && data?.status === "ok";
-  const dbOk = data?.db === "ok";
-
-  const label = isLoading
-    ? "Connecting"
-    : !online
-      ? "Engine offline"
-      : dbOk
-        ? "Engine online"
-        : "Database degraded";
-
-  const tone = isLoading
-    ? "text-slate-500"
-    : !online
-      ? "text-red-400"
-      : dbOk
-        ? "text-emerald-400"
-        : "text-amber-400";
-
-  const dot = isLoading
-    ? "bg-slate-600"
-    : !online
-      ? "bg-red-500"
-      : dbOk
-        ? "bg-emerald-500"
-        : "bg-amber-500";
-
+export function PillLink({
+  href,
+  children,
+  variant = "primary",
+  dot,
+  className,
+  onClick,
+}: {
+  href: string;
+  children: React.ReactNode;
+  variant?: "primary" | "outline";
+  /** Show the green arrow dot. Defaults to on for primary pills. */
+  dot?: boolean;
+  className?: string;
+  onClick?: () => void;
+}) {
+  const showDot = dot ?? variant === "primary";
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
-      <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dot, online && "animate-pulse")} />
-      <span className={cn("font-mono text-[10px] uppercase tracking-wider", tone)}>{label}</span>
-      {data?.version && (
-        <span className="ml-auto font-mono text-[10px] text-slate-600">v{data.version}</span>
+    <Link
+      href={href}
+      onClick={onClick}
+      className={cn("pill-btn", variant === "primary" ? "pill-primary" : "pill-outline", showDot && variant === "outline" && "py-[5px] pr-[5px]", className)}
+    >
+      {children}
+      {showDot && (
+        <span className="pill-dot">
+          <ArrowRight className="h-4 w-4" />
+        </span>
       )}
-    </div>
+    </Link>
   );
 }
 
-/* ── Nav list ────────────────────────────────────────────────────────────── */
+/* ── Account menu ────────────────────────────────────────────────────────── */
 
-function NavList({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
-  return (
-    <nav className="space-y-6">
-      {NAV_GROUPS.map((group) => (
-        <div key={group.label} className="space-y-1">
-          <p className="eyebrow px-3 pb-1">{group.label}</p>
-          {group.items.map((item) => {
-            const active = isActive(pathname, item);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onNavigate}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150",
-                  active
-                    ? "border border-indigo-500/20 bg-indigo-950/40 text-indigo-200 shadow-lg shadow-indigo-950/40"
-                    : "border border-transparent text-slate-400 hover:bg-slate-900/70 hover:text-white",
-                )}
-              >
-                <item.icon
-                  className={cn(
-                    "h-[18px] w-[18px] shrink-0 transition-colors",
-                    active ? "text-indigo-400" : "text-slate-500 group-hover:text-slate-300",
-                  )}
-                />
-                <span className="truncate">{item.label}</span>
-                {active && (
-                  <span className="ml-auto h-1.5 w-1.5 rounded-full bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.9)]" />
-                )}
-              </Link>
-            );
-          })}
-        </div>
-      ))}
-    </nav>
-  );
-}
+function AccountMenu() {
+  const { account, initials, isAuthenticated, signOut } = useAuth();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
 
-/* ── Operator card ───────────────────────────────────────────────────────── */
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
 
-function OperatorCard({ onNavigate }: { onNavigate?: () => void }) {
-  const { operator, initials, isAuthenticated, signOut } = useAuth();
+  if (!isAuthenticated) {
+    return (
+      <Link href="/login" className="text-sm font-semibold text-slate-300 transition-colors hover:text-white">
+        Sign in
+      </Link>
+    );
+  }
 
   return (
-    <div className="space-y-3">
-      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 font-mono text-xs font-semibold text-slate-300">
-            {initials}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-white">{operator?.name ?? "—"}</p>
-            <p className="truncate font-mono text-[10px] uppercase tracking-wider text-slate-500">
-              {operator?.id} · {operator?.clearance}
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className="flex items-center gap-1.5 rounded-full border border-slate-800 p-1 pr-2.5 transition-colors hover:border-slate-700"
+      >
+        <span className="grid h-7 w-7 place-items-center rounded-full bg-indigo-600 text-[11px] font-bold text-snow">{initials}</span>
+        <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+      </button>
+      {open && (
+        <div role="menu" className="panel absolute right-0 top-11 z-50 w-60 p-1.5 shadow-xl">
+          <div className="px-3 py-2.5">
+            <p className="truncate text-sm font-semibold text-white">{account?.name}</p>
+            <p className="truncate text-xs text-slate-500">{account?.email}</p>
+            <p className="mt-2 inline-flex rounded-full bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-400">
+              {account?.planName} plan
             </p>
           </div>
+          <div className="my-1 h-px bg-slate-800" />
+          <Link
+            href="/plans"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-slate-800/60 hover:text-white"
+          >
+            <Sparkles className="h-4 w-4" /> {account?.plan === "free" ? "Upgrade plan" : "Plans & usage"}
+          </Link>
+          <Link
+            href="/settings"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-slate-800/60 hover:text-white"
+          >
+            <Settings className="h-4 w-4" /> Settings
+          </Link>
+          <button
+            role="menuitem"
+            onClick={() => {
+              signOut();
+              setOpen(false);
+            }}
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-red-500/10 hover:text-red-400"
+          >
+            <LogOut className="h-4 w-4" /> Sign out
+          </button>
         </div>
-      </div>
-
-      {isAuthenticated ? (
-        <Button
-          variant="ghost"
-          onClick={() => {
-            signOut();
-            onNavigate?.();
-          }}
-          className="w-full justify-start text-slate-400 hover:bg-red-950/20 hover:text-red-400"
-        >
-          <LogOut className="mr-2 h-4 w-4" />
-          End session
-        </Button>
-      ) : (
-        <Link href="/login" onClick={onNavigate}>
-          <Button className="w-full bg-indigo-600 text-white hover:bg-indigo-500">Sign in</Button>
-        </Link>
       )}
     </div>
   );
 }
 
-/* ── Desktop rail ────────────────────────────────────────────────────────── */
+/* ── Console top bar ─────────────────────────────────────────────────────── */
 
-export function Sidebar() {
-  const pathname = usePathname();
-
-  return (
-    <aside className="no-print fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col border-r border-slate-800 bg-slate-950/95 backdrop-blur-xl lg:flex">
-      <div className="border-b border-slate-800 p-5">
-        <Brand />
-      </div>
-
-      <div className="flex-1 overflow-y-auto px-3 py-6">
-        <NavList pathname={pathname} />
-      </div>
-
-      <div className="space-y-3 border-t border-slate-800 p-3">
-        <EngineStatus />
-        <OperatorCard />
-      </div>
-    </aside>
-  );
-}
-
-/* ── Mobile drawer ───────────────────────────────────────────────────────── */
-
-export function MobileNav() {
+export function TopNav() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [openedOn, setOpenedOn] = useState(pathname);
 
-  useEffect(() => setOpen(false), [pathname]);
+  // Close the drawer on navigation (state adjusted during render).
+  if (openedOn !== pathname) {
+    setOpenedOn(pathname);
+    setOpen(false);
+  }
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -263,71 +195,145 @@ export function MobileNav() {
 
   return (
     <>
-      <div className="no-print fixed inset-x-0 top-0 z-50 flex h-16 items-center justify-between border-b border-slate-800 bg-slate-950/90 px-4 backdrop-blur-md lg:hidden">
+    <header className="no-print sticky top-0 z-50 border-b border-slate-800/70 bg-[var(--nav-bg)] backdrop-blur-xl">
+      <div className="mx-auto flex h-[72px] max-w-[96rem] items-center gap-6 px-4 sm:px-6 lg:px-10">
         <Brand />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={open ? "Close menu" : "Open menu"}
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-        >
-          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </Button>
+
+        <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label="Main">
+          {NAV_ITEMS.map((item) => {
+            const active = isActive(pathname, item);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "rounded-full px-3.5 py-2 text-[15px] font-medium transition-colors",
+                  active ? "bg-slate-800/70 text-white" : "text-slate-400 hover:text-white",
+                )}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-3">
+          <UsageMeter className="hidden xl:inline-flex" />
+          <ThemeToggle className="hidden sm:inline-flex" />
+          <div className="hidden lg:block">
+            <AccountMenu />
+          </div>
+          <PillLink href="/forensics" className="hidden md:inline-flex">
+            New analysis
+          </PillLink>
+          <button
+            type="button"
+            className="grid h-10 w-10 place-items-center rounded-full border border-slate-800 text-slate-300 lg:hidden"
+            aria-label={open ? "Close menu" : "Open menu"}
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
+    </header>
 
       {open && (
-        <>
-          <div
-            className="fixed inset-0 top-16 z-40 bg-slate-950/70 backdrop-blur-sm lg:hidden"
-            onClick={() => setOpen(false)}
-            aria-hidden
-          />
-          <div className="fixed inset-x-0 top-16 z-40 max-h-[calc(100vh-4rem)] overflow-y-auto border-b border-slate-800 bg-slate-950 p-4 lg:hidden">
-            <NavList pathname={pathname} onNavigate={() => setOpen(false)} />
-            <div className="mt-6 space-y-3 border-t border-slate-800 pt-4">
-              <EngineStatus />
-              <OperatorCard onNavigate={() => setOpen(false)} />
-            </div>
+        <div className="no-print fixed inset-x-0 bottom-0 top-[72px] z-40 overflow-y-auto bg-slate-950 px-4 pb-8 pt-4 lg:hidden">
+          <nav className="flex flex-col" aria-label="Mobile">
+            {NAV_ITEMS.map((item) => {
+              const active = isActive(pathname, item);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "border-b border-slate-800 py-4 text-2xl font-semibold tracking-tight",
+                    active ? "text-white" : "text-slate-400",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+            <Link href="/settings" className="border-b border-slate-800 py-4 text-2xl font-semibold tracking-tight text-slate-400">
+              Settings
+            </Link>
+          </nav>
+          <div className="mt-6 flex items-center justify-between">
+            <ThemeToggle />
+            <AccountMenu />
           </div>
-        </>
+          <PillLink href="/forensics" className="mt-6 w-full justify-between">
+            New analysis
+          </PillLink>
+        </div>
       )}
     </>
   );
 }
 
-/* ── Public marketing header, landing page only ──────────────────────────── */
+/* ── Public marketing header (home page) — Clarity layout: logo with the
+   links beside it, theme switch, sign in and an outline pill on the right. */
+
+const PUBLIC_LINKS = [
+  { href: "/", label: "Home" },
+  { href: "#technology", label: "Technology" },
+  { href: "#how-it-works", label: "How it works" },
+  { href: "#verdicts", label: "Verdicts" },
+  { href: "/docs", label: "Docs" },
+];
 
 export function PublicHeader() {
+  const [open, setOpen] = useState(false);
   return (
-    <nav className="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-slate-950/80 backdrop-blur-lg">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Brand />
-        <div className="hidden items-center gap-8 text-sm font-medium text-slate-400 md:flex">
-          <a href="#capabilities" className="transition-colors hover:text-white">
-            Capabilities
-          </a>
-          <a href="#pipeline" className="transition-colors hover:text-white">
-            Pipeline
-          </a>
-          <Link href="/docs" className="transition-colors hover:text-white">
-            Documentation
-          </Link>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link href="/login" className="hidden sm:block">
-            <Button variant="ghost" className="text-slate-300 hover:text-white">
+    <>
+      <nav className="fixed inset-x-0 top-0 z-50 border-b border-slate-800/60 bg-[var(--nav-bg)] backdrop-blur-xl">
+        <div className="mx-auto flex h-[72px] max-w-7xl items-center gap-10 px-4 sm:px-6 lg:px-8">
+          <Brand />
+          <div className="hidden items-center gap-1 lg:flex">
+            {PUBLIC_LINKS.map((l) => (
+              <a key={l.label} href={l.href} className="rounded-full px-3.5 py-2 text-[15px] font-medium text-slate-400 transition-colors hover:text-white">
+                {l.label}
+              </a>
+            ))}
+          </div>
+          <div className="ml-auto flex items-center gap-4">
+            <ThemeToggle className="hidden sm:inline-flex" />
+            <Link href="/login" className="hidden text-[15px] font-semibold text-slate-300 hover:text-white md:block">
               Sign in
-            </Button>
-          </Link>
-          <Link href="/forensics">
-            <Button className="glow-brand bg-indigo-600 text-white hover:bg-indigo-500">
-              <Activity className="mr-2 h-4 w-4" />
+            </Link>
+            <PillLink href="/dashboard" variant="outline" dot className="hidden sm:inline-flex">
               Open console
-            </Button>
-          </Link>
+            </PillLink>
+            <button
+              type="button"
+              className="grid h-10 w-10 place-items-center rounded-full border border-slate-800 text-slate-300 lg:hidden"
+              aria-label={open ? "Close menu" : "Open menu"}
+              aria-expanded={open}
+              onClick={() => setOpen((v) => !v)}
+            >
+              {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
         </div>
-      </div>
-    </nav>
+      </nav>
+      {open && (
+        <div className="fixed inset-x-0 bottom-0 top-[72px] z-40 overflow-y-auto bg-slate-950 px-4 pb-8 pt-4 lg:hidden">
+          {PUBLIC_LINKS.map((l) => (
+            <a key={l.label} href={l.href} onClick={() => setOpen(false)} className="block border-b border-slate-800 py-4 text-2xl font-semibold tracking-tight text-slate-300">
+              {l.label}
+            </a>
+          ))}
+          <div className="mt-6 flex items-center justify-between">
+            <ThemeToggle />
+            <Link href="/login" className="text-sm font-semibold text-slate-300">Sign in</Link>
+          </div>
+          <PillLink href="/dashboard" className="mt-6 w-full justify-between">Open console</PillLink>
+        </div>
+      )}
+    </>
   );
 }

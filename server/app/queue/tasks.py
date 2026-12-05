@@ -98,18 +98,37 @@ def _connect() -> sqlite3.Connection:
     return conn
 
 
+class CaseDeleted(PermanentFailure):
+    """The case row was deleted while its job was queued or running."""
+
+
+def _case_exists(case_db_id: str) -> bool:
+    conn = _connect()
+    try:
+        return conn.execute("SELECT 1 FROM cases WHERE id = ?",
+                            (case_db_id,)).fetchone() is not None
+    finally:
+        conn.close()
+
+
 def _store_success(case_db_id: str, status: str, risk: float,
-                   likelihood: float, rows: list[dict]) -> None:
+                   likelihood: float, rows: list[dict]) -> bool:
+    """Write the verdict. Returns False (writing nothing) if the case was
+    deleted while it was being analysed, instead of failing on the foreign
+    key when the result rows are inserted."""
     conn = _connect()
     try:
         conn.execute("BEGIN IMMEDIATE;")
-        conn.execute(
+        cur = conn.execute(
             """UPDATE cases
                   SET status = ?, risk_score = ?, synthetic_likelihood = ?,
                       updated_at = datetime('now')
                 WHERE id = ?""",
             (status, risk, likelihood, case_db_id),
         )
+        if cur.rowcount == 0:
+            conn.execute("ROLLBACK;")
+            return False
         # A retry may have partially written rows before dying. Clearing first
         # keeps a retried case from showing each checkpoint twice.
         conn.execute("DELETE FROM analysis_results WHERE case_id = ?", (case_db_id,))
@@ -122,8 +141,10 @@ def _store_success(case_db_id: str, status: str, risk: float,
                  r["label"], r["details"]),
             )
         conn.execute("COMMIT;")
+        return True
     except Exception:
-        conn.execute("ROLLBACK;")
+        if conn.in_transaction:
+            conn.execute("ROLLBACK;")
         raise
     finally:
         conn.close()
@@ -279,6 +300,11 @@ def analyze_case(self: Task, case_db_id: str, media_type: str, file_path: str,
 
     started = time.time()
     try:
+        # Cheap check before minutes of model loading: a case deleted while it
+        # waited in the queue has nowhere to put a verdict.
+        if not _case_exists(case_db_id):
+            raise CaseDeleted("The case was deleted before analysis started.")
+
         if media_url and not file_path:
             file_path, content_sha, replayed = _ingest_url(
                 case_db_id, media_type, media_url
@@ -334,7 +360,11 @@ def analyze_case(self: Task, case_db_id: str, media_type: str, file_path: str,
         raise self.retry(exc=exc, countdown=delay)
 
     # ── Success path ────────────────────────────────────────────────────────
-    _store_success(case_db_id, status, risk, likelihood, rows)
+    if not _store_success(case_db_id, status, risk, likelihood, rows):
+        msg = "The case was deleted while it was being analysed."
+        log.info("case=%s %s", case_db_id, msg)
+        state.mark_finished(case_db_id, state="failed", error=msg)
+        return {"caseDbId": case_db_id, "status": "deleted", "retryable": False}
 
     # Cache after the durable write, never before: an entry pointing at a
     # verdict that failed to persist would serve a result no case can show.
@@ -354,10 +384,10 @@ def analyze_case(self: Task, case_db_id: str, media_type: str, file_path: str,
                                 rows=rows, source_case_id=case_db_id,
                                 source_case_ref=_public_case_id(case_db_id),
                                 source_file=_case_file_ref(case_db_id)),
-            # `source_url` is the URL an uploaded file came from; `media_url`
-            # is the URL the server fetched. Either identifies where these
-            # bytes live, and only one is ever set.
-            source_url=source_url or media_url or None,
+            # Only a URL this server fetched itself is indexed. A client's
+            # `source_url` is an unverified claim; indexing it allowed any
+            # caller to attach any verdict to any URL (cache poisoning).
+            source_url=media_url or None,
         )
 
     state.mark_finished(case_db_id, state="succeeded")
@@ -383,6 +413,22 @@ def _ingest_url(case_db_id: str, media_type: str,
     a first-ever sighting of a URL can still avoid inference entirely.
     """
     from app.security.urlfetch import UrlFetchFailed, UrlRejected, fetch
+
+    # A retry after the download already succeeded (inference failed) reuses
+    # the file this case already holds instead of fetching it again and
+    # leaving another orphaned copy in uploads/.
+    existing = _existing_download(case_db_id)
+    if existing is not None:
+        content_sha = cache.content_hash_file(str(existing))
+        log.info("case=%s reusing downloaded file %s", case_db_id, existing.name)
+        cached = cache.lookup(media_type, content_sha)
+        if cached:
+            rows = cache.rehydrate_rows(cached, case_db_id)
+            _store_success(case_db_id, cached["status"], cached["risk"],
+                           cached["likelihood"], rows)
+            state.mark_finished(case_db_id, state="cached", cache_hit=True)
+            return str(existing), content_sha, cached["status"]
+        return str(existing), content_sha, None
 
     try:
         result = fetch(media_url, media_type)
@@ -434,65 +480,71 @@ def _ingest_url(case_db_id: str, media_type: str,
     return str(path), content_sha, None
 
 
+def _existing_download(case_db_id: str) -> Path | None:
+    """The evidence file a previous attempt of this job already downloaded."""
+    ref = _case_file_ref(case_db_id)
+    if not ref or "/uploads/" not in (ref.get("url") or ""):
+        return None
+    path = UPLOAD_DIR / ref["url"].split("/uploads/")[-1]
+    return path if path.is_file() and path.stat().st_size > 0 else None
+
+
 #: Extension to give a downloaded file, so the pipeline's suffix-based
 #: dispatch sees something sensible. A CDN path often ends in a hash with no
 #: extension at all, so the detected container is what decides.
-_EXT_FOR_FORMAT = {
-    "jpeg": ".jpg", "png": ".png", "webp": ".webp", "bmp": ".bmp",
-    "tiff": ".tiff", "mp4": ".mp4", "mov": ".mov", "avi": ".avi",
-    "webm": ".webm", "mkv": ".mkv", "mp3": ".mp3", "wav": ".wav",
-    "flac": ".flac", "ogg": ".ogg", "m4a": ".m4a",
-}
+from app.security.media import EXT_FOR_FORMAT as _EXT_FOR_FORMAT  # noqa: E402
 
 BASE_URL = os.getenv("BASE_URL", "http://localhost:8000")
 
 
-#: Checkpoint directory each modality needs, by environment variable.
-#: Audio is absent deliberately — it is designed to run without a checkpoint
-#: and report "no signal", so a missing audio model is not a failure.
-_CHECKPOINT_ENV = {
-    "image": "DEEPTRUTH_IMAGE_CHECKPOINTS",
-    "video": "DEEPTRUTH_CHECKPOINTS",
+#: Checkpoints each modality's fitted head needs, by environment variable and
+#: on-disk layout. The heads in fitted_heads.py take one feature per named
+#: checkpoint, so a single missing adapter makes the whole ensemble unusable;
+#: it used to surface as a bare KeyError deep inside inference. Kept in step
+#: with fitted_heads.VIDEO / IMAGE / AUDIO by tests/test_regressions.py.
+REQUIRED_CHECKPOINTS = {
+    "video": ("DEEPTRUTH_CHECKPOINTS", "videos_checkpoints",
+              ("celebdf_v2", "ffpp", "dfdc", "wilddeepfake", "deeperforensics", "genvideo"),
+              "{name}_lora_best/adapter_config.json"),
+    "image": ("DEEPTRUTH_IMAGE_CHECKPOINTS", "images_checkpoints",
+              ("genimage", "mscocoai", "wildrf", "commforensics", "ntire", "dff", "ffpp",
+               "ffpp_facecrop"),
+              "image_{name}_lora_best/adapter_config.json"),
+    "audio": ("DEEPTRUTH_AUDIO_CHECKPOINTS", "audios_checkpoints",
+              ("asvspoof2021df", "wavefake", "in-the-wild", "the-fake-or-real-dataset"),
+              "{name}/model.pt"),
 }
 
 
-def _preflight_checkpoints(media_type: str) -> None:
-    """Fail loudly when the weights are missing, instead of quietly neutral.
-
-    This check exists because of how the engines behave without it. Per
-    `app/engines/base.Engine.analyze`'s contract they never raise — a missing
-    checkpoint directory comes back as a confidence-0.0 neutral result, which
-    `analyser.py` correctly renders as `inconclusive`. That is right for the
-    fusion layer and wrong for the queue: "no models were loaded" is an
-    infrastructure fault that should be retried, and instead the operator was
-    handed an authoritative-looking "inconclusive" verdict for a run in which
-    nothing was actually evaluated.
-
-    Checking the directory directly rather than parsing the engine's prose
-    keeps this from breaking the next time a log message is reworded.
-    """
-    var = _CHECKPOINT_ENV.get(media_type)
-    if not var:
-        return
-
-    # bootstrap() is idempotent and imports nothing heavy; it is what puts the
-    # DEEPTRUTH_* defaults in the environment, so the variable is only
-    # readable after it has run.
+def missing_checkpoints(media_type: str) -> tuple[Path, list[str]]:
+    """(checkpoint root, names of required checkpoints not on disk)."""
+    var, default_dir, names, pattern = REQUIRED_CHECKPOINTS[media_type]
     from app import _dtp
     _dtp.bootstrap()
+    root = Path(os.environ.get(var) or (_dtp.PROJECT_ROOT / "checkpoints" / default_dir)).expanduser()
+    return root, [n for n in names if not (root / pattern.format(name=n)).is_file()]
 
-    root = Path(os.environ.get(var, "")).expanduser()
-    if not root.is_dir():
-        raise CheckpointsUnavailable(
-            f"{media_type} checkpoint directory does not exist: {root} "
-            f"(set {var} if the weights live elsewhere)"
-        )
 
-    if not any(d.is_dir() and (d / "adapter_config.json").is_file()
-               for d in root.iterdir()):
+def _preflight_checkpoints(media_type: str) -> None:
+    """Fail loudly, naming what is missing, instead of quietly neutral.
+
+    Per `app/engines/base.Engine.analyze`'s contract engines never raise — a
+    missing checkpoint comes back as a confidence-0.0 neutral result, which
+    the operator would read as a considered "inconclusive". "The models are
+    not installed" is an infrastructure fault and is reported as one.
+
+    Retryable (CheckpointsUnavailable): the realistic cause is a volume that
+    has not finished mounting or weights still being synced. For a video case
+    the audio checkpoints are not required — without them the case falls back
+    to a video-only verdict (engines/windows.py).
+    """
+    if media_type not in REQUIRED_CHECKPOINTS:
+        return
+    root, missing = missing_checkpoints(media_type)
+    if missing:
         raise CheckpointsUnavailable(
-            f"No LoRA adapters found under {root} — expected subdirectories "
-            f"containing adapter_config.json"
+            f"{media_type} analysis needs {len(REQUIRED_CHECKPOINTS[media_type][2])} "
+            f"checkpoints under {root}; missing: {', '.join(missing)}"
         )
 
 

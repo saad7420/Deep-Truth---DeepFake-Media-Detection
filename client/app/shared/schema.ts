@@ -353,16 +353,17 @@ export const VERDICT: Record<CaseStatus, VerdictMeta> = {
   },
 };
 
-/** Verdict bands, mirrored from server/app/services/analyser.py::_status. */
+/** Verdict bands, mirrored from fitted_heads.score_verdict / analyser._status
+    on the server: >= 60 manipulated, < 50 authentic, between is inconclusive. */
 export const RISK_BANDS = {
-  manipulated: 65,
-  authentic: 35,
+  manipulated: 60,
+  authentic: 50,
 } as const;
 
 export function riskTone(risk: number): { text: string; bar: string; hex: string } {
   if (risk >= RISK_BANDS.manipulated)
     return { text: "text-red-400", bar: "from-red-600 to-red-400", hex: "#f87171" };
-  if (risk <= RISK_BANDS.authentic)
+  if (risk < RISK_BANDS.authentic)
     return { text: "text-emerald-400", bar: "from-emerald-600 to-emerald-400", hex: "#34d399" };
   return { text: "text-amber-400", bar: "from-amber-600 to-amber-400", hex: "#fbbf24" };
 }

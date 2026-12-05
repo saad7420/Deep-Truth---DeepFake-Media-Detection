@@ -1,15 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { IBM_Plex_Mono, Manrope } from "next/font/google";
 import "./globals.css";
 import Providers from "./components/providers";
 
-/* IBM Plex: an engineering typeface with a technical-document character,
-   which suits a forensic instrument better than a consumer UI face. Sans
-   carries headings and prose; Mono carries every score, hash and case id. */
-const plexSans = IBM_Plex_Sans({
-  variable: "--font-plex-sans",
+/* Manrope carries every heading, label and number; Plex Mono is kept only
+   for hashes and case ids, where fixed-width columns help. */
+const manrope = Manrope({
+  variable: "--font-manrope",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
   display: "swap",
 });
 
@@ -33,10 +32,15 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a101d",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#021529" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f7fa" },
+  ],
   width: "device-width",
   initialScale: 1,
 };
+
+const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("deeptruth.theme");if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}var c=document.documentElement.classList;c.remove("light","dark");c.add(t)}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -47,9 +51,13 @@ export default function RootLayout({
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${plexSans.variable} ${plexMono.variable}`}
+      className={`dark ${manrope.variable} ${plexMono.variable}`}
       suppressHydrationWarning
     >
+      <head>
+        {/* Apply the saved (or system) theme before first paint — no flash. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="bg-slate-950 text-slate-100 antialiased">
         <Providers>{children}</Providers>
       </body>

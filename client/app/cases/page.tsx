@@ -3,7 +3,15 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, FolderSearch, Plus, Search, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FolderSearch,
+  Plus,
+  Search,
+  X,
+  History as HistoryIcon,
+} from "lucide-react";
 
 import AppShell from "@/app/components/AppShell";
 import { CaseTable } from "@/app/components/CaseTable";
@@ -65,7 +73,6 @@ function CaseHistory() {
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  useEffect(() => setPage(1), [status, mediaType]);
 
   const { data, isLoading, isFetching, isError, error, refetch } = useCases({
     page,
@@ -81,6 +88,7 @@ function CaseHistory() {
   const hasFilters = Boolean(status || mediaType || query);
 
   function setFilter(key: "status" | "media", value: string) {
+    setPage(1);
     const next = new URLSearchParams(params.toString());
     if (value === "all") next.delete(key);
     else next.set(key, value);
@@ -88,6 +96,7 @@ function CaseHistory() {
   }
 
   function clearFilters() {
+    setPage(1);
     setSearchInput("");
     router.replace("/cases", { scroll: false });
   }
@@ -99,11 +108,12 @@ function CaseHistory() {
     <AppShell width="wide">
       <PageHeader
         eyebrow="Archive"
+        icon={HistoryIcon}
         title="Case History"
         description="Every investigation opened against the detection pipeline, with its evidence file and final verdict."
         actions={
           <Link href="/forensics">
-            <Button className="glow-brand bg-indigo-600 text-white hover:bg-indigo-500">
+            <Button className="glow-brand bg-indigo-600 text-snow hover:bg-indigo-500">
               <Plus className="mr-2 h-4 w-4" />
               New scan
             </Button>
@@ -206,7 +216,7 @@ function CaseHistory() {
                 description="Cases appear here the moment you upload evidence to the Forensics Hub."
                 action={
                   <Link href="/forensics">
-                    <Button className="bg-indigo-600 text-white hover:bg-indigo-500">
+                    <Button className="bg-indigo-600 text-snow hover:bg-indigo-500">
                       <Plus className="mr-2 h-4 w-4" />
                       Upload evidence
                     </Button>

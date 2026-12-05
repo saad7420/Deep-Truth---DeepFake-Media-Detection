@@ -1,261 +1,228 @@
 "use client";
 
 /* ============================================================================
-   DEEP TRUTH — LANDING
+   DEEP TRUTH — HOME
    ----------------------------------------------------------------------------
-   The public face of the console. The hero leads with the thing that actually
-   distinguishes this system — that it watches and listens at once, and reports
-   when the two disagree — rather than a generic capability grid.
+   Clarity-style layout: a navy hero with the orbiting detector orbs, then one
+   alternating section per detector (eyebrow · headline · copy · device orb),
+   a live scanner, the pipeline cards, the verdict scale, a navy CTA band and
+   the footer. All artwork is CSS/SVG (components/HomeVisuals.tsx).
 
-   Figures in the "live" strip come from GET /stats. When the backend isn't
-   running they fall back to em-dashes instead of invented numbers.
+   Every figure is real: model counts match checkpoints/ and fitted_heads.py,
+   and the live counters come from GET /stats (em-dashes when it's offline).
    ========================================================================= */
 
 import Link from "next/link";
+import type { LucideIcon } from "lucide-react";
 import {
-  ArrowRight,
-  AudioLines,
-  Eye,
-  FileAudio,
-  FileVideo,
+  AudioWaveform,
+  ChevronRight,
+  Database,
   Fingerprint,
+  GitMerge,
   Image as ImageIcon,
   Layers,
   ShieldCheck,
-  Waves,
+  Video,
 } from "lucide-react";
 
-import { PublicHeader } from "@/app/components/Navigation";
-import { Button } from "@/app/components/ui/button";
+import { HeroScanner } from "@/app/components/HeroScanner";
+import { DeviceOrb, HeroOrbit } from "@/app/components/HomeVisuals";
+import { Brand, PillLink, PublicHeader } from "@/app/components/Navigation";
 import { useStats } from "@/app/hooks/use-cases";
 import { cn } from "@/app/lib/utils";
 
+/* ── Content ─────────────────────────────────────────────────────────────── */
 
-const ENGINES = [
+const FEATURES: {
+  id: string;
+  eyebrow: string;
+  title: string;
+  body: string;
+  stats: string[];
+  icon: LucideIcon;
+}[] = [
   {
-    icon: Eye,
-    module: "M7",
-    name: "Visual forensics",
-    body: "A transformer ensemble reads sampled keyframes for generation artefacts — warped texture, inconsistent lighting, blending seams at the edge of a swapped face.",
-    accent: "text-indigo-400",
-    ring: "border-indigo-500/30",
+    id: "image",
+    eyebrow: "Image detection agent",
+    title: "Every pixel, questioned",
+    body: "Generalist detectors for diffusion and GAN images work alongside face specialists that only weigh in when MTCNN finds a face — so a portrait and a landscape are each judged by the models that know them best.",
+    stats: ["8 ViT-B/16 checkpoints", "XGBoost fusion head"],
+    icon: ImageIcon,
   },
   {
-    icon: AudioLines,
-    module: "M6",
-    name: "Audio analysis",
-    body: "Speech is converted to a spectral representation where the rhythm and timing irregularities of cloned voices become visible, in a way they aren't in the raw waveform.",
-    accent: "text-purple-400",
-    ring: "border-purple-500/30",
+    id: "video",
+    eyebrow: "Video detection agent",
+    title: "Every frame, verified",
+    body: "Up to four 4-second windows of 16 frames each are read by face-swap specialists and a whole-frame model built for fully generated video. Long clips are sampled, never skipped.",
+    stats: ["6 ViViT checkpoints", "Logistic fusion head"],
+    icon: Video,
   },
   {
-    icon: Waves,
-    module: "M8",
-    name: "Noise residuals",
-    body: "Every camera sensor leaves a consistent noise fingerprint. Regions spliced in from elsewhere — or generated outright — break that consistency.",
-    accent: "text-sky-400",
-    ring: "border-sky-500/30",
+    id: "voice",
+    eyebrow: "Voice detection agent",
+    title: "The voice behind the voice",
+    body: "Four WavLM-Large models, each trained on a different spoofing corpus — ASVspoof 2021, WaveFake, In-the-Wild and Fake-or-Real — score the recording window by window to catch cloned and synthetic speech.",
+    stats: ["4 WavLM-Large checkpoints", "Logistic fusion head"],
+    icon: AudioWaveform,
+  },
+  {
+    id: "fusion",
+    eyebrow: "Audio-visual fusion",
+    title: "When picture and sound disagree",
+    body: "Real footage dubbed with a cloned voice fools a frames-only detector. For video with a soundtrack, a Gaussian fusion head reads picture and voice together and says which one looks edited — or both.",
+    stats: ["Video + audio heads", "Gaussian fusion"],
+    icon: GitMerge,
+  },
+  {
+    id: "noise",
+    eyebrow: "Noise forensics",
+    title: "The sensor's fingerprint",
+    body: "SRM filters look for broken camera-noise patterns that editing leaves behind. Shown as supporting evidence in every report — it informs the investigator, it never moves the verdict.",
+    stats: ["SRM residual model", "Supporting evidence"],
+    icon: Fingerprint,
   },
 ];
 
-const MODALITIES = [
-  { icon: FileVideo, label: "Video", detail: "Keyframe sampling, not frame-by-frame" },
-  { icon: ImageIcon, label: "Image", detail: "Pixel and sensor-noise analysis" },
-  { icon: FileAudio, label: "Audio", detail: "Spectral and prosody analysis" },
+const STEPS: { icon: LucideIcon; t: string; d: string }[] = [
+  { icon: ShieldCheck, t: "Check the bytes", d: "Type, size and the file's own signature are verified before a case opens. A ZIP renamed to .jpg is refused." },
+  { icon: Database, t: "Queue or replay", d: "Content is hashed. Media seen before is answered from cache at once; anything new becomes a background job." },
+  { icon: Layers, t: "Run every model", d: "Frames, faces and soundtrack are sampled and every checkpoint for that modality scores them." },
+  { icon: GitMerge, t: "Fuse and report", d: "A trained head turns the readings into one score and band, with a PDF report of every checkpoint." },
 ];
 
-export default function LandingPage() {
+const BANDS = [
+  { range: "≥ 75%", label: "Highly likely manipulated", dot: "bg-red-500", w: "100%" },
+  { range: "60 – 75%", label: "Likely manipulated", dot: "bg-red-400", w: "75%" },
+  { range: "50 – 60%", label: "Weak evidence — review", dot: "bg-amber-400", w: "60%" },
+  { range: "< 50%", label: "Likely authentic", dot: "bg-emerald-500", w: "50%" },
+];
+
+/* ── Page ────────────────────────────────────────────────────────────────── */
+
+export default function HomePage() {
   const { data: stats } = useStats();
-
   const fmt = (n?: number) => (typeof n === "number" ? n.toLocaleString() : "—");
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white selection:bg-indigo-500/30">
+    <div className="min-h-screen overflow-x-clip bg-slate-950 text-white">
       <PublicHeader />
 
       {/* ── Hero ──────────────────────────────────────────────────────────── */}
-      <section className="relative overflow-hidden pb-24 pt-36 lg:pb-32 lg:pt-48">
-        <div className="grid-bg pointer-events-none absolute inset-0 opacity-40" />
-        <div className="aurora pointer-events-none absolute inset-0" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-slate-950 to-transparent" />
-
-        <div className="relative mx-auto max-w-5xl px-4 text-center sm:px-6 lg:px-8">
-          <span className="animate-fade-up mb-8 inline-flex items-center gap-2 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.18em] text-indigo-300">
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-indigo-400 opacity-75" />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-indigo-500" />
-            </span>
-            Detection pipeline online
-          </span>
-
-          <h1
-            className="animate-fade-up font-display text-4xl font-bold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl"
-            style={{ animationDelay: "80ms" }}
-          >
-            Most detectors only
-            <br />
-            <span className="text-slate-500">watch,</span> or only{" "}
-            <span className="text-slate-500">listen.</span>
-            <br />
-            <span className="neon-text bg-gradient-to-r from-indigo-400 via-purple-400 to-indigo-400 bg-clip-text text-transparent">
-              Deep Truth does both.
-            </span>
-          </h1>
-
-          <p
-            className="animate-fade-up mx-auto mt-8 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg"
-            style={{ animationDelay: "160ms" }}
-          >
-            A real video dubbed with a cloned voice passes a video-only detector, because the frames
-            genuinely are real. This system runs visual, audio and noise-residual analysis together,
-            then reports when they disagree — because that disagreement is the finding.
-          </p>
-
-          <div
-            className="animate-fade-up mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row"
-            style={{ animationDelay: "240ms" }}
-          >
-            <Link href="/forensics">
-              <Button
-                size="lg"
-                className="glow-brand-strong h-13 bg-indigo-600 px-8 text-base text-white transition-transform hover:scale-[1.02] hover:bg-indigo-500"
-              >
-                Analyse a file
-                <ArrowRight className="ml-2 h-5 w-5" />
-              </Button>
-            </Link>
-            <Link href="/docs">
-              <Button
-                size="lg"
-                variant="outline"
-                className="h-13 border-slate-700 px-8 text-base text-slate-300 hover:bg-slate-900 hover:text-white"
-              >
+      <section className="force-dark hero-navy relative overflow-hidden pt-[72px]">
+        <div className="mx-auto grid min-h-[640px] max-w-7xl grid-cols-1 items-center gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:px-8 lg:py-24">
+          <div className="animate-fade-up">
+            <p className="mb-5 text-sm font-semibold uppercase tracking-[0.08em] text-[#7ee2b8]">Deepfake detection</p>
+            <h1 className="text-[2.75rem] font-bold leading-[1.04] tracking-[-0.035em] text-white sm:text-6xl lg:text-[4.5rem]">
+              Forensic AI, exposing sophisticated deepfakes
+            </h1>
+            <p className="mt-8 max-w-xl text-[17px] leading-relaxed text-slate-300">
+              Deep Truth is powered by <strong className="font-bold text-white">18 specialised detectors</strong> — a
+              coordinated bank of image, video and voice models whose readings are weighed by trained fusion heads.
+              Drop in a file and get a colour-coded verdict with the evidence behind it, not a bare yes or no.
+            </p>
+            <div className="mt-10 flex flex-wrap items-center gap-3">
+              <PillLink href="#try-it">Analyze a file</PillLink>
+              <PillLink href="#how-it-works" variant="outline" className="border-white/30 text-white hover:border-white">
                 How it works
-              </Button>
-            </Link>
+              </PillLink>
+            </div>
           </div>
-
-          {/* Live counters */}
-          <div
-            className="animate-fade-up mx-auto mt-16 grid max-w-2xl grid-cols-3 divide-x divide-slate-800 rounded-xl border border-slate-800 bg-slate-900/40 backdrop-blur"
-            style={{ animationDelay: "320ms" }}
-          >
-            {[
-              { label: "Cases analysed", value: fmt(stats?.totalCases) },
-              { label: "Verified authentic", value: fmt(stats?.authentic) },
-              { label: "Manipulation found", value: fmt(stats?.manipulated) },
-            ].map((s) => (
-              <div key={s.label} className="px-4 py-5">
-                <p className="tabular text-2xl font-bold text-white sm:text-3xl">{s.value}</p>
-                <p className="mt-1 text-[11px] uppercase tracking-wider text-slate-500">{s.label}</p>
-              </div>
-            ))}
-          </div>
+          <HeroOrbit className="animate-fade-up [animation-delay:150ms]" />
         </div>
       </section>
 
-      {/* ── The signature: cross-modal disagreement ───────────────────────── */}
-      <section className="border-y border-slate-800 bg-slate-900/30 py-20">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-          <p className="eyebrow mb-3">The case that breaks other tools</p>
-          <h2 className="font-display max-w-2xl text-2xl font-bold tracking-tight sm:text-3xl">
-            Real footage. Synthetic voice.
-          </h2>
-
-          <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
-            <SignalCard
-              label="Visual engine"
-              reading="4% fake"
-              verdict="Reads authentic"
-              tone="emerald"
-              note="The frames are genuine, so a video-only detector stops here and clears it."
-            />
-            <SignalCard
-              label="Audio engine"
-              reading="91% fake"
-              verdict="Reads synthetic"
-              tone="red"
-              note="The voice was cloned. An audio-only tool catches this but sees no video context."
-            />
-            <SignalCard
-              label="Fusion layer"
-              reading="Combined evidence"
-              verdict="Assess manipulation"
-              tone="indigo"
-              note="The ensemble scores this pattern against examples of genuine and edited clips."
-            />
-          </div>
-
-          <p className="mt-8 max-w-3xl text-sm leading-relaxed text-slate-400">
-            DeepTruth compares audio and visual checkpoint scores with patterns learned from
-            original clips, audio edits, video edits, and clips edited in both modalities.
-          </p>
-        </div>
-      </section>
-
-      {/* ── Engines ───────────────────────────────────────────────────────── */}
-      <section id="capabilities" className="py-20">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <p className="eyebrow mb-3">Three independent readings</p>
-          <h2 className="font-display max-w-2xl text-2xl font-bold tracking-tight sm:text-3xl">
-            Every engine votes with its own confidence
-          </h2>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-400">
-            An engine that isn&apos;t sure contributes proportionally less, and one that can&apos;t
-            run at all drops out entirely rather than dragging the result toward the middle.
-          </p>
-
-          <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
-            {ENGINES.map((e) => (
-              <div
-                key={e.name}
-                className={cn(
-                  "group rounded-2xl border border-slate-800 bg-slate-900/40 p-6 transition-colors",
-                  "hover:bg-slate-900/70",
-                  `hover:${e.ring}`,
-                )}
-              >
-                <div className="mb-5 flex items-center justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-800 bg-slate-950">
-                    <e.icon className={cn("h-5 w-5", e.accent)} />
+      {/* ── One section per detector ──────────────────────────────────────── */}
+      <div id="technology" className="scroll-mt-20">
+        {FEATURES.map((f, i) => {
+          const flip = i % 2 === 1;
+          return (
+            <section key={f.id} id={f.id} className="border-b border-slate-800/70 py-20 lg:py-28">
+              <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-14 px-4 sm:px-6 lg:grid-cols-2 lg:px-8">
+                <div className={cn(flip && "lg:order-2")}>
+                  <p className="eyebrow mb-4">{f.eyebrow}</p>
+                  <h2 className="text-4xl font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-5xl lg:text-[3.5rem]">
+                    {f.title}
+                  </h2>
+                  <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-slate-400">{f.body}</p>
+                  <div className="mt-8 flex flex-wrap gap-2">
+                    {f.stats.map((s) => (
+                      <span key={s} className="rounded-full border border-slate-800 bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-300">
+                        {s}
+                      </span>
+                    ))}
                   </div>
-                  <span className="font-mono text-[10px] tracking-widest text-slate-700">
-                    {e.module}
-                  </span>
                 </div>
-                <h3 className="font-display text-lg font-semibold text-white">{e.name}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-400">{e.body}</p>
+                <div className={cn(flip && "lg:order-1")}>
+                  <DeviceOrb icon={f.icon} />
+                </div>
               </div>
-            ))}
+            </section>
+          );
+        })}
+      </div>
+
+      {/* ── Live scanner ──────────────────────────────────────────────────── */}
+      <section id="try-it" className="scroll-mt-20 border-b border-slate-800/70 py-20 lg:py-28">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_1.1fr] lg:px-8">
+          <div>
+            <p className="eyebrow mb-4">Try it now</p>
+            <h2 className="text-4xl font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-5xl">
+              Run a check, right here
+            </h2>
+            <p className="mt-6 max-w-lg text-[17px] leading-relaxed text-slate-400">
+              The scanner is the real pipeline — the file is stored with its case, analysed on this server and never sent
+              to a third party.
+            </p>
+            <dl className="mt-10 grid max-w-md grid-cols-3 gap-6">
+              {[
+                { label: "Cases analysed", value: fmt(stats?.totalCases) },
+                { label: "Likely authentic", value: fmt(stats?.authentic) },
+                { label: "Manipulated", value: fmt(stats?.manipulated) },
+              ].map((s) => (
+                <div key={s.label}>
+                  <dd className="tabular text-4xl font-semibold tracking-tight text-white">{s.value}</dd>
+                  <dt className="mt-1 text-sm text-slate-500">{s.label}</dt>
+                </div>
+              ))}
+            </dl>
           </div>
+          <HeroScanner />
         </div>
       </section>
 
-      {/* ── Pipeline ──────────────────────────────────────────────────────── */}
-      <section id="pipeline" className="border-y border-slate-800 bg-slate-900/30 py-20">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-          <p className="eyebrow mb-3">Upload to verdict</p>
-          <h2 className="font-display max-w-2xl text-2xl font-bold tracking-tight sm:text-3xl">
-            Usually 5–15 seconds
-          </h2>
+      {/* ── Pipeline cards ────────────────────────────────────────────────── */}
+      <section id="how-it-works" className="scroll-mt-20 py-20 lg:py-28">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="eyebrow mb-4">A unified pipeline</p>
+            <h2 className="text-4xl font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-5xl">
+              One pipeline from upload to verdict
+            </h2>
+            <p className="mt-5 text-[17px] leading-relaxed text-slate-400">
+              Every file follows the same four steps, and every step is visible in the case report.
+            </p>
+          </div>
 
-          <ol className="mt-10 space-y-0">
-            {[
-              { n: "01", t: "Validate and store", d: "Type and size are checked before anything touches disk." },
-              { n: "02", t: "Split the streams", d: "Video is separated into its audio track and a sampled set of informative keyframes — not every frame, which is what keeps this fast." },
-              { n: "03", t: "Run the engines", d: "Visual, audio and noise-residual analysis run off the request thread, in parallel where the modality allows." },
-              { n: "04", t: "Fuse and report", d: `The fitted ensemble returns a verdict and a risk index.` },
-            ].map((s, i, arr) => (
-              <li key={s.n} className="flex gap-6">
-                <div className="flex flex-col items-center">
-                  <span className="tabular flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-indigo-500/30 bg-indigo-500/10 text-xs font-bold text-indigo-400">
-                    {s.n}
+          <ol className="mt-16 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map((s, i) => (
+              <li key={s.t} className="panel panel-hover overflow-hidden">
+                <div className="force-dark hero-navy relative h-40">
+                  <span className="orb" style={{ left: "50%", top: "50%", ["--s" as string]: "78px", animationDelay: `${i * 0.5}s` }}>
+                    <span className="orb-core">
+                      <s.icon className="h-6 w-6" strokeWidth={2.2} />
+                    </span>
                   </span>
-                  {i < arr.length - 1 && <span className="w-px flex-1 bg-slate-800" />}
+                  <span className="absolute left-4 top-4 text-xs font-bold tracking-[0.12em] text-white/50">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
                 </div>
-                <div className={cn("min-w-0", i < arr.length - 1 && "pb-8")}>
-                  <p className="font-display text-base font-semibold text-white">{s.t}</p>
-                  <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-400">{s.d}</p>
+                <div className="p-6">
+                  <h3 className="text-lg font-semibold tracking-tight text-white">{s.t}</h3>
+                  <p className="mt-2 text-[15px] leading-relaxed text-slate-400">{s.d}</p>
+                  <Link href="/docs" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-indigo-400 hover:text-indigo-300">
+                    Learn more <ChevronRight className="h-4 w-4" />
+                  </Link>
                 </div>
               </li>
             ))}
@@ -263,118 +230,109 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── Modalities + CTA ──────────────────────────────────────────────── */}
-      <section className="py-20">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            {MODALITIES.map((m) => (
-              <div
-                key={m.label}
-                className="flex items-center gap-4 rounded-xl border border-slate-800 bg-slate-900/40 p-5"
-              >
-                <m.icon className="h-5 w-5 shrink-0 text-slate-500" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-white">{m.label}</p>
-                  <p className="truncate text-xs text-slate-500">{m.detail}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-12 overflow-hidden rounded-2xl border border-indigo-500/20 bg-gradient-to-br from-indigo-950/40 to-slate-900/40 p-8 text-center sm:p-12">
-            <Fingerprint className="mx-auto mb-5 h-9 w-9 text-indigo-400" />
-            <h2 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
-              Check something now
+      {/* ── Verdict scale ─────────────────────────────────────────────────── */}
+      <section id="verdicts" className="scroll-mt-20 border-t border-slate-800/70 py-20 lg:py-28">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:px-8">
+          <div>
+            <p className="eyebrow mb-4">Reading a verdict</p>
+            <h2 className="text-4xl font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-5xl">
+              One scale, everywhere
             </h2>
-            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-400">
-              No account, no key. Drop a file into the console and the pipeline opens a case, runs
-              every applicable engine, and writes a report you can export.
+            <p className="mt-6 max-w-lg text-[17px] leading-relaxed text-slate-400">
+              The console, the browser extension and the PDF report share the same bands. Alongside the score, every
+              report shows how many individual checkpoints agree — for example &ldquo;6/8 checkpoints agree&rdquo;.
             </p>
-            <Link href="/forensics">
-              <Button
-                size="lg"
-                className="glow-brand mt-7 bg-indigo-600 px-8 text-white hover:bg-indigo-500"
-              >
-                Open the Forensics Hub
-                <ArrowRight className="ml-2 h-5 w-5" />
-              </Button>
-            </Link>
           </div>
+          <ul className="panel divide-y divide-slate-800 p-2">
+            {BANDS.map((b) => (
+              <li key={b.range} className="flex items-center gap-5 px-5 py-5">
+                <span className={cn("h-3 w-3 shrink-0 rounded-full", b.dot)} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-base font-semibold text-white">{b.label}</p>
+                  <div className="mt-2 h-1.5 rounded-full bg-slate-800">
+                    <div className={cn("h-full rounded-full", b.dot)} style={{ width: b.w }} />
+                  </div>
+                </div>
+                <span className="tabular w-24 shrink-0 text-right text-sm font-semibold text-slate-400">{b.range}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
-      {/* ── Honest limits — kept on the marketing page on purpose ──────────── */}
-      <section className="border-t border-slate-800 py-14">
-        <div className="mx-auto max-w-3xl px-4 text-center sm:px-6">
-          <Layers className="mx-auto mb-4 h-5 w-5 text-slate-600" />
-          <p className="text-sm leading-relaxed text-slate-500">
-            Scores are produced by statistical models. A high score means the media resembles
-            synthetic content the models were trained on — it is evidence supporting a conclusion,
-            not proof on its own. Heavy compression can degrade accuracy, and an engine that
-            returns no confidence tells you nothing about that modality.{" "}
-            <Link href="/docs" className="text-indigo-400 underline-offset-4 hover:underline">
-              Read the limits in full
-            </Link>
-            .
-          </p>
+      {/* ── CTA band ──────────────────────────────────────────────────────── */}
+      <section className="force-dark cta-navy overflow-hidden">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-24">
+          <DeviceOrb icon={ShieldCheck} className="max-w-[300px]" />
+          <div>
+            <h2 className="text-4xl font-semibold leading-[1.12] tracking-[-0.03em] text-white sm:text-5xl">
+              Deep Truth doesn&apos;t just detect fakes — it{" "}
+              <span className="text-signal">restores trust</span> in what you see and hear.
+            </h2>
+            <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-slate-300">
+              From a single suspicious image to a long interview recording, verify media before it&apos;s shared,
+              published or acted on.
+            </p>
+            <PillLink href="/dashboard" variant="outline" dot className="mt-8 border-white/30 text-white hover:border-white">
+              Get started
+            </PillLink>
+          </div>
         </div>
       </section>
 
       {/* ── Footer ────────────────────────────────────────────────────────── */}
-      <footer className="border-t border-slate-800 bg-slate-950 py-12">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 gap-10 md:grid-cols-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-indigo-500" />
-                <span className="font-display font-bold text-white">DEEP TRUTH</span>
-              </div>
-              <p className="mt-3 max-w-xs text-sm leading-relaxed text-slate-500">
-                Active deepfake defense system. Multi-modal forensic verification for audio, video
-                and images.
+      <footer className="bg-slate-950 pt-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-2 gap-10 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
+            <div className="col-span-2 md:col-span-1">
+              <Brand />
+              <p className="mt-4 max-w-xs text-[15px] leading-relaxed text-slate-500">
+                Before you share it, question it. Multimodal deepfake forensics for images, video and voice.
               </p>
             </div>
-
+            <FooterCol
+              title="Console"
+              links={[
+                ["/dashboard", "Dashboard"],
+                ["/forensics", "Analyze"],
+                ["/cases", "Cases"],
+                ["/docs", "Docs"],
+              ]}
+            />
+            <FooterCol
+              title="Technology"
+              links={[
+                ["#image", "Image detection"],
+                ["#video", "Video detection"],
+                ["#voice", "Voice detection"],
+                ["#noise", "Noise forensics"],
+              ]}
+            />
             <div>
-              <p className="eyebrow mb-3">Console</p>
-              <ul className="space-y-2 text-sm text-slate-500">
-                {[
-                  { href: "/dashboard", label: "Command Center" },
-                  { href: "/forensics", label: "Forensics Hub" },
-                  { href: "/cases", label: "Case History" },
-                  { href: "/docs", label: "Documentation" },
-                ].map((l) => (
-                  <li key={l.href}>
-                    <Link href={l.href} className="transition-colors hover:text-white">
-                      {l.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <p className="eyebrow mb-3">Project</p>
-              <p className="font-mono text-sm leading-relaxed text-slate-500">
+              <p className="mb-4 text-sm font-bold text-white">Project</p>
+              <p className="text-[15px] leading-relaxed text-slate-500">
                 Saad Mehmood
                 <br />
                 Ramish Naseer
                 <br />
-                <span className="text-slate-600">COMSATS University Islamabad</span>
+                COMSATS University Islamabad
               </p>
             </div>
           </div>
 
-          <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-slate-900 pt-6 sm:flex-row">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-slate-600">
-              Deep Truth · Final Year Project 2023–2027
-            </p>
-            <span className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-              <span className="font-mono text-[10px] uppercase tracking-wider text-slate-600">
-                Pipeline active
-              </span>
-            </span>
+          <p className="mt-14 max-w-3xl text-xs leading-relaxed text-slate-500">
+            Scores come from statistical models: a high score means the media resembles synthetic content the models were
+            trained on — evidence, not proof on its own. Heavily recompressed social-media files are harder, and long videos
+            are judged on up to four 4-second windows.{" "}
+            <Link href="/docs" className="text-indigo-400 hover:underline">
+              Read the limits in full
+            </Link>
+            .
+          </p>
+
+          <div className="mt-8 flex flex-col gap-3 border-t border-slate-800 py-6 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+            <p>© 2026 Deep Truth. Final Year Project 2023–2027.</p>
+            <p>Built for verification, not virality.</p>
           </div>
         </div>
       </footer>
@@ -382,34 +340,19 @@ export default function LandingPage() {
   );
 }
 
-/* ── Signal card used in the disagreement walkthrough ────────────────────── */
-
-function SignalCard({
-  label,
-  reading,
-  verdict,
-  note,
-  tone,
-}: {
-  label: string;
-  reading: string;
-  verdict: string;
-  note: string;
-  tone: "emerald" | "red" | "indigo";
-}) {
-  const tones = {
-    emerald: { border: "border-emerald-500/30", text: "text-emerald-400", bar: "bg-emerald-500" },
-    red: { border: "border-red-500/30", text: "text-red-400", bar: "bg-red-500" },
-    indigo: { border: "border-indigo-500/40", text: "text-indigo-400", bar: "bg-indigo-500" },
-  }[tone];
-
+function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
   return (
-    <div className={cn("rounded-xl border bg-slate-950/60 p-5", tones.border)}>
-      <p className="eyebrow mb-3">{label}</p>
-      <p className={cn("tabular text-2xl font-bold", tones.text)}>{reading}</p>
-      <p className={cn("mt-1 text-sm font-medium", tones.text)}>{verdict}</p>
-      <div className="my-4 h-px bg-slate-800" />
-      <p className="text-xs leading-relaxed text-slate-500">{note}</p>
+    <div>
+      <p className="mb-4 text-sm font-bold text-white">{title}</p>
+      <ul className="space-y-2.5 text-[15px] text-slate-500">
+        {links.map(([href, label]) => (
+          <li key={href}>
+            <a href={href} className="transition-colors hover:text-white">
+              {label}
+            </a>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

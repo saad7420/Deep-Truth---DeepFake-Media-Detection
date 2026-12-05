@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { Toaster } from "@/app/components/ui/toaster";
+import { PlanLimitDialog } from "@/app/components/PlanWidgets";
 
 export default function Providers({
   children,
@@ -25,6 +26,7 @@ export default function Providers({
     <QueryClientProvider client={queryClient}>
       {children}
       <Toaster />
+      <PlanLimitDialog />
     </QueryClientProvider>
   );
 }

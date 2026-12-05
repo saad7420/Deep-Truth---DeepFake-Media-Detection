@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 import os
 
 from app.database import init_db
-from app.routers import cases, health, queue
+from app.routers import auth, cases, health, queue
 
 
 @asynccontextmanager
@@ -62,6 +62,21 @@ def create_app() -> FastAPI:
         expose_headers=["X-Request-ID"],
     )
 
+    # ── Security headers ─────────────────────────────────────────────────────
+    # Evidence is attacker-supplied content served from the API's own origin.
+    # `nosniff` stops a browser guessing a script/HTML type from the bytes, and
+    # the sandbox CSP means that even if a file were rendered as a document it
+    # could not run script or reach this origin's storage. Neither header
+    # affects <img>/<video>/<audio> embedding in the console.
+    @application.middleware("http")
+    async def security_headers(request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        if request.url.path.startswith(("/uploads/", "/artifacts/")):
+            response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+            response.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
+        return response
+
     # ── Static file serving (uploaded evidence files) ────────────────────────
     upload_dir = os.getenv("UPLOAD_DIR", "uploads")
     os.makedirs(upload_dir, exist_ok=True)
@@ -80,5 +95,6 @@ def create_app() -> FastAPI:
     application.include_router(health.router, prefix="/api", tags=["health"])
     application.include_router(cases.router, prefix="/api", tags=["cases"])
     application.include_router(queue.router, prefix="/api", tags=["queue"])
+    application.include_router(auth.router, prefix="/api", tags=["auth"])
 
     return application

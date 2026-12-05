@@ -10,7 +10,6 @@
 
 import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   CheckCircle2,
@@ -56,7 +55,6 @@ const MODALITIES: { id: MediaType; icon: typeof ImageIcon; label: string; blurb:
 ];
 
 export default function ForensicsHubPage() {
-  const router = useRouter();
   const { operator } = useAuth();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -158,7 +156,7 @@ export default function ForensicsHubPage() {
             <PanelHeading
               icon={UploadCloud}
               title="Submit evidence"
-              hint={`Up to ${MAX_FILE_MB} MB · analysed in memory, not retained after the case is deleted`}
+              hint={`Up to ${MAX_FILE_MB} MB · stored with the case and deleted with it`}
             />
 
             <div className="space-y-5 p-5">
@@ -282,7 +280,7 @@ export default function ForensicsHubPage() {
               <Button
                 onClick={submit}
                 disabled={!canSubmit}
-                className="glow-brand h-11 w-full bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-40 disabled:shadow-none"
+                className="glow-brand h-11 w-full bg-indigo-600 text-snow hover:bg-indigo-500 disabled:opacity-40 disabled:shadow-none"
               >
                 {uploading ? (
                   <>
@@ -450,7 +448,7 @@ function PipelineProgress({ mediaType }: { mediaType: MediaType }) {
       </ol>
 
       <p className="pt-1 text-center font-mono text-[11px] text-slate-600">
-        This usually takes 5–15 seconds. Results appear automatically.
+        On a CPU-only server this takes minutes. Results appear automatically.
       </p>
     </div>
   );

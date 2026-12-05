@@ -24,11 +24,13 @@ from fastapi import (
     Form,
     HTTPException,
     Query,
+    Request,
     Response,
     UploadFile,
 )
 from starlette.concurrency import run_in_threadpool
 
+from app import plans
 from app.database import get_db
 from app.models import (
     CaseListResponse,
@@ -40,9 +42,15 @@ from app.queue import cache, state
 from app.queue.redis_client import BrokerUnavailable, require as require_broker
 from app.queue.tasks import MAX_ATTEMPTS, analyze_case
 from app.security import ratelimit
-from app.security.media import validate_signature
+from app.security.auth import (
+    detections_used,
+    is_extension_request,
+    optional_user,
+    require_user,
+)
+from app.security.media import safe_extension, validate_signature
 from app.security.urlfetch import UrlRejected, validate_url
-from app.services.analyser import validate_file
+from app.services.analyser import MAX_FILE_SIZE_MB, validate_file
 from app.services.report_pdf import build_report
 
 router = APIRouter()
@@ -50,6 +58,25 @@ router = APIRouter()
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 BASE_URL = os.getenv("BASE_URL", "http://localhost:8000")
+
+#: Same limits as models.CaseBase / CaseUpdate, enforced on the form endpoint
+#: too (it takes Form fields, so the pydantic model never validated them).
+MAX_TITLE_LEN = 200
+MAX_NOTES_LEN = 5000
+_READ_CHUNK = 1 << 20
+
+
+async def _read_capped(file: UploadFile, limit: int) -> bytes | None:
+    """The whole upload, or None as soon as it exceeds `limit` bytes."""
+    parts, total = [], 0
+    while True:
+        chunk = await file.read(_READ_CHUNK)
+        if not chunk:
+            return b"".join(parts)
+        total += len(chunk)
+        if total > limit:
+            return None
+        parts.append(chunk)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -174,19 +201,59 @@ async def _replay_cached(case_db_id: str, payload: dict) -> None:
           f"(originally computed for {payload.get('sourceCaseId')})")
 
 
+# ── Ownership ─────────────────────────────────────────────────────────────────
+
+async def _owned_by_other(db: aiosqlite.Connection, row: dict, user: dict | None) -> bool:
+    """True when the case belongs to a real account that isn't `user`.
+
+    Cases with no owner (browser-extension submissions) and legacy cases whose
+    user_id predates accounts stay reachable by id, so the extension can poll
+    the cases it opened.
+    """
+    owner = row.get("user_id")
+    if not owner or (user and owner == user["id"]):
+        return False
+    async with db.execute("SELECT 1 FROM users WHERE id = ?", (owner,)) as cur:
+        return await cur.fetchone() is not None
+
+
+def _media_seconds(path: Path) -> float | None:
+    """Duration of an audio/video file, or None if it can't be read here.
+
+    Unreadable files aren't refused at this step — the worker produces the
+    proper error for undecodable media.
+    """
+    try:
+        import av  # PyAV, already a pipeline dependency
+
+        with av.open(str(path)) as container:
+            if container.duration:
+                return container.duration / 1_000_000
+            stream = next((s for s in container.streams if s.duration and s.time_base), None)
+            return float(stream.duration * stream.time_base) if stream else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _fmt_secs(secs: float) -> str:
+    m, s = divmod(int(round(secs)), 60)
+    return f"{m}:{s:02d}"
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 @router.get("/cases", response_model=CaseListResponse,
             dependencies=[Depends(ratelimit.read)])
 async def list_cases(
+    user: dict = Depends(require_user),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     media_type: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     q: Optional[str] = Query(None, description="Search title"),
 ):
-    """Return a paginated list of all cases."""
-    filters, params = [], []
+    """Return a paginated list of the signed-in user's cases."""
+    filters, params = ["user_id = ?"], [user["id"]]
 
     if media_type:
         filters.append("media_type = ?")
@@ -234,6 +301,7 @@ async def list_cases(
 @router.post("/cases", response_model=CaseResponse, status_code=201,
              dependencies=[Depends(ratelimit.upload)])
 async def create_case(
+    request: Request,
     title: str = Form(...),
     media_type: str = Form(...),
     user_id: Optional[str] = Form(None),
@@ -249,6 +317,7 @@ async def create_case(
                     "uploading it. Mutually exclusive with `file`.",
     ),
     file: Optional[UploadFile] = File(None),
+    user: Optional[dict] = Depends(optional_user),
 ):
     """
     Create a new forensic case.
@@ -266,7 +335,31 @@ async def create_case(
       * 400/422    — the request or the media is unusable
       * 503        — the broker is unreachable and nothing was accepted
     """
+    # ── Account + plan ────────────────────────────────────────────────────────
+    # The console requires a signed-in account; every case counts against the
+    # plan's monthly detections. The browser extension may still submit
+    # anonymously (identified by its chrome-extension:// Origin).
+    if user is None and not is_extension_request(request):
+        raise HTTPException(401, "Sign in to analyse media.")
+    plan = plans.plan(user["plan"]) if user else None
+    if user is not None:
+        used = await detections_used(user["id"])
+        if used >= plan["detections_per_month"]:
+            raise HTTPException(
+                402,
+                f"You've used all {plan['detections_per_month']:,} detections in your "
+                f"{plan['name']} plan this month. Upgrade your plan to keep analysing.",
+            )
+        user_id = user["id"]
+    else:
+        user_id = None
+
     # ── Validate ──────────────────────────────────────────────────────────────
+    title = title.strip()
+    if not 1 <= len(title) <= MAX_TITLE_LEN:
+        raise HTTPException(422, f"title must be 1-{MAX_TITLE_LEN} characters.")
+    if notes is not None and len(notes) > MAX_NOTES_LEN:
+        raise HTTPException(422, f"notes must be at most {MAX_NOTES_LEN} characters.")
     if media_type not in ("image", "video", "audio"):
         raise HTTPException(400, "media_type must be one of: image, video, audio")
 
@@ -297,10 +390,16 @@ async def create_case(
 
     if has_file:
         # ── Uploaded bytes ───────────────────────────────────────────────────
-        content = await file.read()
-        error = validate_file(media_type, file.content_type or "", len(content))
+        # Header check first: it costs nothing and gives the clearest message.
+        error = validate_file(media_type, file.content_type or "", 0)
         if error:
             raise HTTPException(422, error)
+        # Read in chunks and stop one byte past the limit, so an oversized
+        # upload is refused without ever being held in memory whole.
+        content = await _read_capped(file, MAX_FILE_SIZE_MB * 1024 * 1024)
+        if content is None:
+            raise HTTPException(
+                413, f"File too large. Max is {MAX_FILE_SIZE_MB} MB.")
 
         # The check above tested the Content-Type the *caller* sent, which is
         # just a string they chose. This one tests the bytes. Both run: the
@@ -314,10 +413,25 @@ async def create_case(
         sha = cache.content_hash(content)
         cached = cache.lookup(media_type, sha)
 
-        ext = Path(file.filename or "upload").suffix or ".bin"
-        safe_name = f"{uuid.uuid4().hex}{ext}"
+        # The stored extension comes from the verified signature, never from
+        # the client's filename (an image named "x.html" was previously stored
+        # and served back as an HTML page from this origin).
+        safe_name = f"{uuid.uuid4().hex}{safe_extension(content)}"
         file_path = UPLOAD_DIR / safe_name
         file_path.write_bytes(content)
+
+        # Plan media-length limit (voice / video).
+        if plan and media_type in ("video", "audio"):
+            secs = await run_in_threadpool(_media_seconds, file_path)
+            limit = plan["max_media_seconds"]
+            if secs is not None and secs > limit + 0.5:
+                file_path.unlink(missing_ok=True)
+                kind = "video" if media_type == "video" else "recording"
+                raise HTTPException(
+                    413,
+                    f"This {kind} is {_fmt_secs(secs)} long. The {plan['name']} plan "
+                    f"allows up to {limit // 60} min per detection — trim it or upgrade your plan.",
+                )
         file_name = file.filename
         file_url = f"{BASE_URL}/uploads/{safe_name}"
         file_size = len(content)
@@ -366,10 +480,11 @@ async def create_case(
     finally:
         await db.close()
 
-    # Remember which URL these bytes came from even when the analysis has yet
-    # to run, so the extension's next visit to the same page resolves.
-    if source_url and sha:
-        cache.remember_url(source_url, sha)
+    # A client-supplied `source_url` is NOT indexed in the URL cache. It is
+    # only the caller's claim about where the bytes came from, and indexing it
+    # let anyone attach any verdict to any URL (cache poisoning). URLs enter
+    # the index only when this server downloaded the bytes itself — see
+    # tasks._ingest_url. `source_url` is still kept on the job record.
 
     # ── Hit: replay and return, no worker involved ───────────────────────────
     if cached:
@@ -427,13 +542,13 @@ async def _mark_case_failed(case_db_id: str) -> None:
 
 @router.get("/cases/{case_id}", response_model=CaseResponse,
             dependencies=[Depends(ratelimit.read)])
-async def get_case(case_id: str):
+async def get_case(case_id: str, user: Optional[dict] = Depends(optional_user)):
     """Fetch a single case including its analysis results."""
     db = await get_db()
     try:
         async with db.execute("SELECT * FROM cases WHERE case_id = ?", (case_id,)) as cur:
             row = await cur.fetchone()
-        if row is None:
+        if row is None or await _owned_by_other(db, _row_to_dict(row), user):
             raise HTTPException(404, f"Case '{case_id}' not found.")
         row_dict = _row_to_dict(row)
         results = await _fetch_analysis(db, row_dict["id"])
@@ -445,7 +560,7 @@ async def get_case(case_id: str):
 
 @router.get("/cases/{case_id}/report.pdf",
             dependencies=[Depends(ratelimit.read)])
-async def case_report_pdf(case_id: str):
+async def case_report_pdf(case_id: str, user: Optional[dict] = Depends(optional_user)):
     """The case as a downloadable PDF (M10 FE-3).
 
     A real file rather than the browser's print dialog, so a report can be
@@ -457,7 +572,7 @@ async def case_report_pdf(case_id: str):
     try:
         async with db.execute("SELECT * FROM cases WHERE case_id = ?", (case_id,)) as cur:
             row = await cur.fetchone()
-        if row is None:
+        if row is None or await _owned_by_other(db, _row_to_dict(row), user):
             raise HTTPException(404, f"Case '{case_id}' not found.")
         case = _row_to_dict(row)
         results = await _fetch_analysis(db, case["id"])
@@ -495,13 +610,13 @@ async def case_report_pdf(case_id: str):
 
 @router.patch("/cases/{case_id}", response_model=CaseResponse,
               dependencies=[Depends(ratelimit.write)])
-async def update_case(case_id: str, body: CaseUpdate):
+async def update_case(case_id: str, body: CaseUpdate, user: dict = Depends(require_user)):
     """Partially update a case (title, status, scores, notes)."""
     db = await get_db()
     try:
-        async with db.execute("SELECT id FROM cases WHERE case_id = ?", (case_id,)) as cur:
+        async with db.execute("SELECT id, user_id FROM cases WHERE case_id = ?", (case_id,)) as cur:
             found = await cur.fetchone()
-            if found is None:
+            if found is None or await _owned_by_other(db, dict(found), user):
                 raise HTTPException(404, f"Case '{case_id}' not found.")
             internal_id = found["id"]
 
@@ -536,13 +651,13 @@ async def update_case(case_id: str, body: CaseUpdate):
 
 @router.delete("/cases/{case_id}", status_code=204,
                dependencies=[Depends(ratelimit.write)])
-async def delete_case(case_id: str):
+async def delete_case(case_id: str, user: dict = Depends(require_user)):
     """Permanently delete a case and its analysis results."""
     db = await get_db()
     try:
-        async with db.execute("SELECT id, file_url FROM cases WHERE case_id = ?", (case_id,)) as cur:
+        async with db.execute("SELECT id, file_url, user_id FROM cases WHERE case_id = ?", (case_id,)) as cur:
             row = await cur.fetchone()
-        if row is None:
+        if row is None or await _owned_by_other(db, dict(row), user):
             raise HTTPException(404, f"Case '{case_id}' not found.")
 
         # Delete the case first, so the reference count below sees the world
@@ -572,12 +687,14 @@ async def delete_case(case_id: str):
 
 @router.get("/stats", response_model=DashboardStats,
             dependencies=[Depends(ratelimit.read)])
-async def get_stats():
-    """Aggregate dashboard statistics."""
+async def get_stats(user: Optional[dict] = Depends(optional_user)):
+    """Aggregate statistics: the signed-in user's cases, or every case for
+    the public home page."""
+    where, params = ("WHERE user_id = ?", (user["id"],)) if user else ("", ())
     db = await get_db()
     try:
         async with db.execute(
-            """
+            f"""
             SELECT
                 COUNT(*) AS total,
                 SUM(CASE WHEN status='authentic'   THEN 1 ELSE 0 END) AS authentic,
@@ -588,9 +705,13 @@ async def get_stats():
                 SUM(CASE WHEN media_type='image'   THEN 1 ELSE 0 END) AS images,
                 SUM(CASE WHEN media_type='video'   THEN 1 ELSE 0 END) AS videos,
                 SUM(CASE WHEN media_type='audio'   THEN 1 ELSE 0 END) AS audios,
-                AVG(risk_score) AS avg_risk
-            FROM cases
-            """
+                -- Only cases with a verdict: processing and failed cases
+                -- carry a placeholder risk of 0 and would drag the mean down.
+                AVG(CASE WHEN status IN ('authentic','manipulated','inconclusive')
+                         THEN risk_score END) AS avg_risk
+            FROM cases {where}
+            """,
+            params,
         ) as cur:
             r = dict(await cur.fetchone())
     finally:

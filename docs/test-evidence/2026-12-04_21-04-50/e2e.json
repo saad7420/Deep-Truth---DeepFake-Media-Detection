@@ -1,0 +1,93 @@
+[
+  {
+    "file": "TEST/image.jpeg",
+    "kind": "image",
+    "seconds": 61.8,
+    "warnings": [],
+    "results": {
+      "image": {
+        "score": 0.2816,
+        "verdict": "REAL",
+        "label": "Likely authentic",
+        "per_checkpoint": {
+          "genimage": 0.0057,
+          "mscocoai": 0.0292,
+          "wildrf": 0.2579,
+          "commforensics": 0.1768,
+          "ntire": 0.0001,
+          "dff": 0.0012,
+          "ffpp": 0.7217,
+          "ffpp_facecrop": 0.2824
+        }
+      }
+    }
+  },
+  {
+    "file": "TEST/audio.wav",
+    "kind": "audio",
+    "seconds": 118.9,
+    "warnings": [],
+    "results": {
+      "audio": {
+        "score": 0.8382,
+        "verdict": "FAKE",
+        "label": "Highly likely manipulated",
+        "per_checkpoint": {
+          "asvspoof2021df": 0.0238,
+          "wavefake": 0.2307,
+          "in-the-wild": 0.0486,
+          "the-fake-or-real-dataset": 0.0
+        }
+      }
+    }
+  },
+  {
+    "file": "TEST/video.mp4",
+    "kind": "video",
+    "seconds": 505.3,
+    "warnings": [],
+    "results": {
+      "video": {
+        "score": 0.2659,
+        "verdict": "REAL",
+        "label": "Likely authentic",
+        "per_checkpoint": {
+          "celebdf_v2": 0.585,
+          "ffpp": 0.5885,
+          "dfdc": 0.5747,
+          "wilddeepfake": 0.6671,
+          "deeperforensics": 0.1741,
+          "genvideo": 0.0477
+        }
+      },
+      "audio": {
+        "score": 0.2178,
+        "verdict": "REAL",
+        "label": "Likely authentic",
+        "per_checkpoint": {
+          "asvspoof2021df": 0.0,
+          "wavefake": 0.0,
+          "in-the-wild": 0.0,
+          "the-fake-or-real-dataset": 0.0
+        }
+      },
+      "av": {
+        "score": 0.473,
+        "verdict": "REAL",
+        "label": "Likely authentic",
+        "per_checkpoint": {
+          "celebdf_v2": 0.585,
+          "ffpp": 0.5885,
+          "dfdc": 0.5747,
+          "wilddeepfake": 0.6671,
+          "deeperforensics": 0.1741,
+          "genvideo": 0.0477,
+          "asvspoof2021df": 0.0,
+          "wavefake": 0.0,
+          "in-the-wild": 0.0,
+          "the-fake-or-real-dataset": 0.0
+        }
+      }
+    }
+  }
+]

@@ -106,6 +106,22 @@ ALLOWED_FORMATS: dict[str, set[str]] = {
     "audio": {"mp3", "wav", "flac", "ogg", "m4a"},
 }
 
+#: File extension to store each detected format under. The stored name is
+#: derived from the bytes, never from the client's filename: a JPEG uploaded
+#: as "x.html" must not be written (and then served) as an HTML page.
+EXT_FOR_FORMAT: dict[str, str] = {
+    "jpeg": ".jpg", "png": ".png", "webp": ".webp", "bmp": ".bmp",
+    "tiff": ".tiff", "mp4": ".mp4", "mov": ".mov", "avi": ".avi",
+    "webm": ".webm", "mkv": ".mkv", "mp3": ".mp3", "wav": ".wav",
+    "flac": ".flac", "ogg": ".ogg", "m4a": ".m4a",
+}
+
+
+def safe_extension(data: bytes) -> str:
+    """Storage extension for these bytes, from their signature alone."""
+    return EXT_FOR_FORMAT.get(detect(data[:SNIFF_BYTES]) or "", ".bin")
+
+
 #: Human-readable names for the error message.
 _FRIENDLY = {
     "jpeg": "a JPEG image", "png": "a PNG image", "webp": "a WebP image",

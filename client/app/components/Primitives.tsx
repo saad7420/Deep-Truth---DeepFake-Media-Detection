@@ -21,28 +21,46 @@ export function Eyebrow({ children, className }: { children: React.ReactNode; cl
 
 export function PageHeader({
   eyebrow,
+  icon: Icon,
   title,
   description,
   actions,
   status,
 }: {
   eyebrow?: string;
+  /** Optional icon inside the eyebrow pill. */
+  icon?: LucideIcon;
+  /** Several words: the last one is drawn in the accent, like the landing hero. */
   title: string;
   description?: string;
   actions?: React.ReactNode;
   /** Optional live pill, e.g. the system-online indicator. */
   status?: React.ReactNode;
 }) {
+  const words = title.trim().split(/\s+/);
+  const accent = words.length > 1 ? words.pop() : undefined;
+
   return (
-    <header className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+    <header className="flex flex-col gap-6 pb-2 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
         {status}
-        {eyebrow && <Eyebrow className="mb-2">{eyebrow}</Eyebrow>}
-        <h1 className="font-display text-3xl font-bold tracking-tight text-white lg:text-4xl">
-          {title}
+        {eyebrow && (
+          <p className="eyebrow mb-4 inline-flex items-center gap-2">
+            {Icon && <Icon className="h-3.5 w-3.5" />}
+            {eyebrow}
+          </p>
+        )}
+        <h1 className="text-4xl font-semibold leading-[1.05] tracking-[-0.035em] text-white sm:text-[3.25rem]">
+          {words.join(" ")}
+          {accent && (
+            <>
+              {" "}
+              <span className="text-signal-accent">{accent}</span>
+            </>
+          )}
         </h1>
         {description && (
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">{description}</p>
+          <p className="mt-4 max-w-2xl text-[17px] leading-relaxed text-slate-400">{description}</p>
         )}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
@@ -100,7 +118,7 @@ export function Panel({
   return (
     <Tag
       className={cn(
-        "rounded-xl border border-slate-800 bg-slate-900/50 backdrop-blur-sm print-plain",
+        "panel print-plain",
         hover && "panel-hover",
         className,
       )}
@@ -122,11 +140,15 @@ export function PanelHeading({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
-      <div className="flex min-w-0 items-center gap-2.5">
-        {Icon && <Icon className="h-4 w-4 shrink-0 text-slate-500" />}
+    <div className="flex items-center justify-between gap-4 border-b border-slate-800 px-6 py-4">
+      <div className="flex min-w-0 items-center gap-3">
+        {Icon && (
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-indigo-500/10">
+            <Icon className="h-4 w-4 text-indigo-400" />
+          </span>
+        )}
         <div className="min-w-0">
-          <h2 className="font-display text-sm font-semibold tracking-wide text-white">{title}</h2>
+          <h2 className="text-base font-semibold tracking-tight text-white">{title}</h2>
           {hint && <p className="mt-0.5 truncate text-xs text-slate-500">{hint}</p>}
         </div>
       </div>
@@ -175,9 +197,7 @@ export function StatTile({
       <div className="relative">
         <div
           className={cn(
-            "mb-4 flex h-10 w-10 items-center justify-center rounded-lg border",
-            t.bg,
-            t.border,
+            "mb-5 flex h-11 w-11 items-center justify-center rounded-xl border border-slate-800 bg-slate-950",
           )}
         >
           <Icon className={cn("h-5 w-5", t.text)} />
@@ -187,7 +207,7 @@ export function StatTile({
         ) : (
           <p className="tabular mb-1 text-3xl font-bold leading-none text-white">{value}</p>
         )}
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</p>
+        <p className="mt-2 text-[10px] uppercase tracking-wider text-slate-500">{label}</p>
         {hint && <p className="mt-1.5 text-[11px] text-slate-600">{hint}</p>}
       </div>
     </Panel>
